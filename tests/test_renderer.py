@@ -61,7 +61,7 @@ def test_generates_pdf_with_invoice_customer_and_totals(
     output = _render(valid_business_data, valid_invoice_data, tmp_path)
     text = _pdf_text(output)
 
-    assert output.name == "INV-001.pdf"
+    assert output.name == "INV-001_Example-Client.pdf"
     assert output.is_file()
     assert "INV-001" in text
     assert "Example Client" in text
@@ -222,8 +222,36 @@ def test_rejects_existing_output_file(
         _render(valid_business_data, valid_invoice_data, tmp_path)
 
 
+def test_rejects_a_descriptive_filename_for_the_same_invoice_number(
+    valid_business_data: dict[str, object],
+    valid_invoice_data: dict[str, object],
+    tmp_path: Path,
+) -> None:
+    existing = tmp_path / "INV-001_Previous-Customer.pdf"
+    existing.write_bytes(b"issued invoice")
+    valid_invoice_data["customer"]["name"] = "Replacement Customer"
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        _render(valid_business_data, valid_invoice_data, tmp_path)
+
+    assert existing.read_bytes() == b"issued invoice"
+
+
 def test_invoice_filename_sanitises_path_characters() -> None:
     assert invoice_filename("INV / 001") == "INV-001.pdf"
+    assert invoice_filename("INV / 001", "A / B: C* D") == "INV-001_A-B-C-D.pdf"
+    assert (
+        invoice_filename("INV-2026-001", "northstar creative studio")
+        == "INV-2026-001_Northstar-Creative-Studio.pdf"
+    )
+
+
+def test_invoice_filename_limits_long_customer_suffix() -> None:
+    filename = invoice_filename("INV-001", "Long Customer Name " * 30)
+
+    assert filename.startswith("INV-001_Long-Customer-Name")
+    assert filename.endswith(".pdf")
+    assert len(filename) <= 240
 
 
 @pytest.mark.parametrize("invoice_number", ["CON", "aux.txt", "LPT1", "COM9.pdf"])
@@ -271,7 +299,7 @@ def test_failed_render_removes_its_reserved_destination(
     with pytest.raises(RuntimeError, match="intentional render failure"):
         _render(valid_business_data, valid_invoice_data, tmp_path)
 
-    assert not (tmp_path / "INV-001.pdf").exists()
+    assert not (tmp_path / "INV-001_Example-Client.pdf").exists()
 
 
 def test_uses_specified_page_geometry_and_lato_fonts(

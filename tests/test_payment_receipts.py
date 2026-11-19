@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,12 @@ from invoice_generator import (
 )
 from invoice_generator.calculations import calculate_invoice
 from invoice_generator.models import BusinessConfig, InvoiceConfig
+from invoice_generator.payment_receipts import (
+    ConfirmedPayment,
+    InvoiceSnapshot,
+    PaymentRecord,
+    render_receipt,
+)
 from invoice_generator.staged_payments import StagedProject, save_staged_project
 from invoice_generator.workflow import PreparedInvoice
 
@@ -79,7 +86,7 @@ def test_records_full_payment_and_renders_one_page_receipt(
     text = " ".join(page.extract_text() for page in reader.pages)
 
     assert len(reader.pages) == 1
-    assert receipt.name == "RCT-000001.pdf"
+    assert receipt.name == "RCT-000001_Example-Client.pdf"
     assert "RECEIPT" in text
     assert "INV-RECEIPT-001" in text
     assert "R 100.00" in text
@@ -112,11 +119,11 @@ def test_failed_receipt_render_reuses_its_assigned_number(
     receipt = create_receipt(records, "INV-RETRY-001", output)
 
     assert assigned == "RCT-000001"
-    assert receipt.name == f"{assigned}.pdf"
+    assert receipt.name == f"{assigned}_Example-Client.pdf"
     assert load_payment_record(records, "INV-RETRY-001").receipt_number == assigned
 
 
-def test_staged_deposit_receipt_describes_the_deposit_only(
+def test_staged_deposit_receipt_clarifies_the_project_and_deposit_values(
     valid_invoice_data: dict[str, object], tmp_path: Path
 ) -> None:
     project_path = tmp_path / "project.json"
@@ -144,5 +151,85 @@ def test_staged_deposit_receipt_describes_the_deposit_only(
     text = " ".join(page.extract_text() for page in PdfReader(receipt).pages)
 
     assert "Upfront deposit for Website design and development" in text
+    assert "FULL AGREED PROJECT VALUE" in text
+    assert "DEPOSIT INVOICE TOTAL" in text
+    assert "REMAINING PROJECT BALANCE" in text
+    assert "deposit payment recorded" in text
+    assert "remaining project balance is still payable" in " ".join(text.split())
+    assert "R 3,500.00" in text
     assert "R 1,750.00" in text
-    assert "R 3,500.00" not in text
+
+
+def test_receipt_reflows_long_customer_and_payment_fields(
+    valid_business_data: dict[str, object],
+    valid_invoice_data: dict[str, object],
+    tmp_path: Path,
+) -> None:
+    valid_invoice_data["customer"] = {
+        "name": "Alexandria Montgomery-Weatherford International Design Collective",
+        "email": "accounts-payable-and-project-coordination@very-long-fictional-domain.example",
+        "phone": "",
+    }
+    invoice = InvoiceConfig.model_validate(
+        valid_invoice_data | {"invoice_number": "INV-LONG-RECEIPT-001"}
+    )
+    business = BusinessConfig.model_validate(valid_business_data)
+    record = PaymentRecord(
+        snapshot=InvoiceSnapshot(
+            business=business,
+            invoice=invoice,
+            total_payable=Decimal("1750.00"),
+            payment_purpose=(
+                "Deposit for comprehensive brand strategy, website discovery, visual "
+                "identity design, and launch planning services"
+            ),
+            receipt_status="DEPOSIT RECEIVED",
+            remaining_balance=Decimal("1750.00"),
+        ),
+        payment=ConfirmedPayment(
+            amount_received="1750.00",
+            received_date="2026-10-14",
+            payment_reference="BANK-REFERENCE-2026-10-14-EXTENDED-ALPHANUMERIC-IDENTIFIER-001",
+        ),
+        receipt_number="RCT-000001",
+    )
+
+    receipt = render_receipt(record, tmp_path)
+    reader = PdfReader(receipt)
+    text = " ".join(page.extract_text() for page in reader.pages)
+
+    assert receipt.name == (
+        "RCT-000001_Alexandria-Montgomery-Weatherford-International-Design-Collective.pdf"
+    )
+    assert len(reader.pages) == 1
+    assert "FULL AGREED PROJECT VALUE" in text
+    assert "R 3,500.00" in text
+    assert "R 1,750.00" in text
+    assert "BANK-REFERENCE-2026-10-14" in text
+    assert "remaining project balance is still payable" in " ".join(text.split())
+
+
+def test_legacy_receipt_is_preserved_when_creating_a_corrected_filename(
+    valid_business_data: dict[str, object],
+    valid_invoice_data: dict[str, object],
+    tmp_path: Path,
+) -> None:
+    prepared = _prepared(valid_business_data, valid_invoice_data, "INV-LEGACY-RECEIPT")
+    records = tmp_path / "records"
+    output = tmp_path / "receipts"
+    generate_invoice(prepared, tmp_path / "invoices", payment_record_dir=records)
+    record_full_payment(records, "INV-LEGACY-RECEIPT", "100.00", "2026-10-14")
+    initial = create_receipt(records, "INV-LEGACY-RECEIPT", output)
+    legacy = output / "RCT-000001.pdf"
+    initial.replace(legacy)
+
+    corrected = create_receipt(records, "INV-LEGACY-RECEIPT", output)
+    repeated = create_receipt(records, "INV-LEGACY-RECEIPT", output)
+    saved = load_payment_record(records, "INV-LEGACY-RECEIPT")
+
+    assert legacy.is_file()
+    assert corrected == repeated
+    assert corrected.name == "RCT-000001_Example-Client.pdf"
+    assert saved.receipt_number == "RCT-000001"
+    assert saved.receipt_path == str(corrected)
+    assert len(list(output.glob("RCT-000001_Example-Client.pdf"))) == 1

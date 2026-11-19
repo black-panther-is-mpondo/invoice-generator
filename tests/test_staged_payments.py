@@ -10,13 +10,17 @@ from pydantic import ValidationError
 from pypdf import PdfReader
 
 from invoice_generator.models import InvoiceConfig
+from invoice_generator.payment_receipts import create_receipt, load_payment_record
+from invoice_generator.renderer import invoice_filename
 from invoice_generator.staged_payments import (
     StagedProject,
     create_deposit_invoice,
     create_final_balance_invoice,
     load_staged_project,
+    preview_existing_deposit,
     record_deposit_payment,
     record_final_balance_payment,
+    register_existing_deposit,
     save_staged_project,
 )
 
@@ -78,6 +82,40 @@ def _create_deposit(
     return project_path, output
 
 
+def _recoverable_deposit(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> tuple[Path, Path, Path, Path]:
+    project_path = _write_project(tmp_path)
+    valid_invoice_data.update(
+        {
+            "invoice_number": "INV-RECOVERY-001",
+            "due_date": "2026-10-15",
+            "customer": {
+                "name": "Example Client",
+                "email": "client@example.com",
+                "phone": "+1 555 010 0100",
+            },
+            "items": [
+                {
+                    "description": "Historical deposit source",
+                    "quantity": "1",
+                    "unit_price": "1750.00",
+                }
+            ],
+        }
+    )
+    template_path = _write_invoice_template(
+        tmp_path, valid_invoice_data, "INV-RECOVERY-001"
+    )
+    output_dir = tmp_path / "output"
+    record_dir = tmp_path / "payment-records"
+    create_deposit_invoice(
+        project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+    )
+    (record_dir / "INV-RECOVERY-001.json").unlink()
+    return project_path, template_path, output_dir, record_dir
+
+
 def test_calculates_current_project_deposit_and_balance() -> None:
     project = StagedProject.model_validate(_project_data())
 
@@ -128,7 +166,7 @@ def test_creates_unpaid_deposit_invoice_and_persists_it(
     project = load_staged_project(project_path)
     text = "\n".join(page.extract_text() for page in PdfReader(output).pages)
 
-    assert output.name == "INV-DEP-001.pdf"
+    assert output.name == "INV-DEP-001_Example-Client.pdf"
     assert project.deposit_invoice_number == "INV-DEP-001"
     assert project.deposit_status == "unpaid"
     assert project.deposit_payment is None
@@ -350,6 +388,178 @@ def test_existing_invoice_output_is_not_overwritten(
         )
     assert load_staged_project(project_path).deposit_invoice_number is None
     assert existing.read_bytes() == b"existing invoice"
+
+
+def test_recovers_missing_deposit_record_without_changing_issued_pdf(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> None:
+    project_path, template_path, output_dir, record_dir = _recoverable_deposit(
+        tmp_path, valid_invoice_data
+    )
+    original = output_dir / "INV-RECOVERY-001_Example-Client.pdf"
+    original_bytes = original.read_bytes()
+
+    reconstruction = preview_existing_deposit(
+        project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+    )
+
+    assert reconstruction == (
+        output_dir / "internal-reconstructions" / "INV-RECOVERY-001_Example-Client.pdf"
+    )
+    assert reconstruction.is_file()
+    assert original.read_bytes() == original_bytes
+    assert load_staged_project(project_path).deposit_status == "unpaid"
+    assert "R 1,750.00" in " ".join(
+        page.extract_text() for page in PdfReader(reconstruction).pages
+    )
+
+
+def test_recovery_finds_a_legacy_invoice_filename(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> None:
+    project_path, template_path, output_dir, record_dir = _recoverable_deposit(
+        tmp_path, valid_invoice_data
+    )
+    descriptive = output_dir / invoice_filename("INV-RECOVERY-001", "Example Client")
+    legacy = output_dir / invoice_filename("INV-RECOVERY-001")
+    descriptive.replace(legacy)
+
+    reconstruction = preview_existing_deposit(
+        project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+    )
+
+    assert legacy.is_file()
+    assert reconstruction.is_file()
+
+
+def test_registers_recovered_deposit_once_then_records_payment_and_receipt(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> None:
+    project_path, template_path, output_dir, record_dir = _recoverable_deposit(
+        tmp_path, valid_invoice_data
+    )
+    preview_existing_deposit(
+        project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+    )
+
+    with pytest.raises(ValueError, match="Confirm"):
+        register_existing_deposit(
+            project_path,
+            template_path,
+            reconstruction_confirmed=False,
+            business_path=BUSINESS_EXAMPLE,
+            output_dir=output_dir,
+            payment_record_dir=record_dir,
+        )
+
+    registered = register_existing_deposit(
+        project_path,
+        template_path,
+        reconstruction_confirmed=True,
+        business_path=BUSINESS_EXAMPLE,
+        output_dir=output_dir,
+        payment_record_dir=record_dir,
+    )
+    record_path = record_dir / "INV-RECOVERY-001.json"
+    initial_record = record_path.read_bytes()
+    repeated = register_existing_deposit(
+        project_path,
+        template_path,
+        reconstruction_confirmed=True,
+        business_path=BUSINESS_EXAMPLE,
+        output_dir=output_dir,
+        payment_record_dir=record_dir,
+    )
+
+    assert registered.snapshot.total_payable == Decimal("1750.00")
+    assert registered.snapshot.remaining_balance == Decimal("1750.00")
+    assert repeated == registered
+    assert record_path.read_bytes() == initial_record
+    assert load_staged_project(project_path).deposit_status == "unpaid"
+
+    record_deposit_payment(
+        project_path,
+        "INV-RECOVERY-001",
+        "1750.00",
+        "2026-10-14",
+        "FICTIONAL-RECOVERY-PAYMENT",
+        record_dir,
+    )
+    receipt = create_receipt(record_dir, "INV-RECOVERY-001", tmp_path / "receipts")
+    receipt_text = " ".join(page.extract_text() for page in PdfReader(receipt).pages)
+
+    assert load_payment_record(record_dir, "INV-RECOVERY-001").payment is not None
+    assert "DEPOSIT RECEIVED" in receipt_text
+    assert "R 1,750.00" in receipt_text
+    with pytest.raises(ValueError, match="already been recorded"):
+        record_deposit_payment(
+            project_path,
+            "INV-RECOVERY-001",
+            "1750.00",
+            "2026-10-14",
+            payment_record_dir=record_dir,
+        )
+
+
+def test_recovery_rejects_conflicting_invoice_number_or_amount(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> None:
+    project_path, template_path, output_dir, record_dir = _recoverable_deposit(
+        tmp_path, valid_invoice_data
+    )
+    conflict = json.loads(template_path.read_text(encoding="utf-8"))
+    conflict["invoice_number"] = "INV-CONFLICT-001"
+    template_path.write_text(json.dumps(conflict), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invoice number"):
+        preview_existing_deposit(
+            project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+        )
+
+    conflict["invoice_number"] = "INV-RECOVERY-001"
+    conflict["items"][0]["unit_price"] = "1700.00"
+    template_path.write_text(json.dumps(conflict), encoding="utf-8")
+    with pytest.raises(ValueError, match="source total"):
+        preview_existing_deposit(
+            project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+        )
+
+
+def test_recovery_preview_does_not_overwrite_an_internal_reconstruction(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> None:
+    project_path, template_path, output_dir, record_dir = _recoverable_deposit(
+        tmp_path, valid_invoice_data
+    )
+    preview_existing_deposit(
+        project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+    )
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        preview_existing_deposit(
+            project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+        )
+
+
+def test_recovery_rejects_paid_project_with_a_missing_payment_record(
+    tmp_path: Path, valid_invoice_data: dict[str, object]
+) -> None:
+    project_path, template_path, output_dir, record_dir = _recoverable_deposit(
+        tmp_path, valid_invoice_data
+    )
+    paid_project = load_staged_project(project_path).model_dump(mode="json")
+    paid_project["deposit_status"] = "paid"
+    paid_project["deposit_payment"] = {
+        "invoice_number": "INV-RECOVERY-001",
+        "amount_received": "1750.00",
+        "received_date": "2026-10-14",
+    }
+    save_staged_project(StagedProject.model_validate(paid_project), project_path)
+
+    with pytest.raises(ValueError, match="marked paid.*missing"):
+        preview_existing_deposit(
+            project_path, template_path, BUSINESS_EXAMPLE, output_dir, record_dir
+        )
 
 
 def test_preserves_ordinary_invoice_model_validation(

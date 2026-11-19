@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 from datetime import date
 from decimal import Decimal
@@ -14,6 +13,7 @@ from pydantic import Field, field_validator, model_validator
 from reportlab.pdfgen.canvas import Canvas
 
 from .calculations import InvoiceCalculation
+from .filenames import pdf_filename
 from .layout import (
     CONTENT_WIDTH,
     FONT_BLACK,
@@ -48,6 +48,7 @@ from .renderer import (
     _rounded_rect_top,
     _text,
     _wordmark_lines,
+    _wrap_text,
     format_currency,
     register_lato_fonts,
 )
@@ -210,7 +211,9 @@ def create_receipt(
     if record.receipt_number is None:
         record = _assign_receipt_number(record_dir, invoice_number)
 
-    destination = _receipt_destination(output_dir, record.receipt_number)
+    destination = _receipt_destination(
+        output_dir, record.receipt_number, record.snapshot.invoice.customer.name
+    )
     if destination.is_file():
         if record.receipt_path != str(destination):
             _write_record(
@@ -236,7 +239,9 @@ def render_receipt(
     assert record.receipt_number is not None
     register_lato_fonts()
     logo, logo_size = _load_logo(record.snapshot.business.business.logo_path)
-    destination = _reserve_receipt_destination(output_dir, record.receipt_number)
+    destination = _reserve_receipt_destination(
+        output_dir, record.receipt_number, record.snapshot.invoice.customer.name
+    )
     try:
         canvas = Canvas(str(destination), pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
         canvas.setTitle(f"Receipt {record.receipt_number}")
@@ -249,12 +254,9 @@ def render_receipt(
     return destination
 
 
-def receipt_filename(receipt_number: str) -> str:
-    """Return a predictable portable receipt filename."""
-    safe_number = re.sub(r"[^A-Za-z0-9._-]+", "-", receipt_number).strip(".-")
-    if not safe_number:
-        raise ValueError("Receipt number cannot produce an empty filename.")
-    return f"{safe_number}.pdf"
+def receipt_filename(receipt_number: str, customer_name: str | None = None) -> str:
+    """Return a receipt filename, adding a readable customer suffix when supplied."""
+    return pdf_filename(receipt_number, customer_name)
 
 
 def _assign_receipt_number(
@@ -299,28 +301,10 @@ def _draw_receipt(canvas: Canvas, record: PaymentRecord, logo, logo_size) -> Non
     _draw_receipt_header(
         canvas, snapshot.business, record.receipt_number, logo, logo_size
     )
-    _text(canvas, LEFT, 197.0, "R E C E I V E D  F R O M", FONT_BOLD, 8.0, MUTED)
-    _text(
-        canvas,
-        LEFT,
-        232.0,
-        snapshot.invoice.customer.name,
-        FONT_BOLD,
-        17.48,
-        INK,
-        word_spacing=WORD_SPACING,
+    customer_bottom = _draw_receipt_customer(canvas, snapshot.invoice.customer)
+    _line_top(
+        canvas, 351.0, 191.0, 351.0, max(293.0, customer_bottom + 12.0), HAIRLINE, 0.8
     )
-    if snapshot.invoice.customer.email:
-        _text(
-            canvas,
-            LEFT,
-            256.0,
-            snapshot.invoice.customer.email,
-            FONT_REGULAR,
-            9.2,
-            MUTED,
-        )
-    _line_top(canvas, 351.0, 191.0, 351.0, 293.0, HAIRLINE, 0.8)
     _text(canvas, 369.0, 195.0, "R E C E I V E D  D A T E", FONT_BOLD, 8.0, MUTED)
     _text(
         canvas,
@@ -336,76 +320,31 @@ def _draw_receipt(canvas: Canvas, record: PaymentRecord, logo, logo_size) -> Non
         canvas, 369.0, 271.0, snapshot.invoice.invoice_number, FONT_SEMIBOLD, 9.57, INK
     )
 
-    _text(canvas, LEFT, 332.0, "P A Y M E N T  R E C E I V E D", FONT_BLACK, 9.0, INK)
-    _line_top(canvas, LEFT, 345.0, RIGHT, 345.0, INK, 1.1)
+    section_top = max(332.0, customer_bottom + 34.0)
+    _text(
+        canvas,
+        LEFT,
+        section_top,
+        "P A Y M E N T  R E C E I V E D",
+        FONT_BLACK,
+        9.0,
+        INK,
+    )
+    _line_top(canvas, LEFT, section_top + 13.0, RIGHT, section_top + 13.0, INK, 1.1)
+    panel_bottom = _draw_receipt_payment_panel(
+        canvas, snapshot, payment, section_top + 34.0
+    )
+    amount_top = panel_bottom + 18.0
+    if amount_top + 60.0 > FOOTER_RULE_Y - 20.0:
+        raise ValueError("Receipt content is too long to fit on one A4 page.")
     _rounded_rect_top(
-        canvas, LEFT, 366.0, CONTENT_WIDTH, 170.0, PANEL_CORNER_RADIUS, PAYMENT_BOX
+        canvas, 322.0, amount_top, 225.28, 60.0, PANEL_CORNER_RADIUS, TOTAL_BOX
     )
-    _text(canvas, 65.0, 396.0, "PAYMENT FOR", FONT_BOLD, 7.6, MUTED)
-    _text(
-        canvas,
-        65.0,
-        418.0,
-        snapshot.payment_purpose,
-        FONT_SEMIBOLD,
-        10.12,
-        INK,
-        word_spacing=WORD_SPACING,
-    )
-    _text(canvas, 299.0, 396.0, "PAYMENT STATUS", FONT_BOLD, 7.6, MUTED)
-    _text(canvas, 299.0, 418.0, snapshot.receipt_status, FONT_SEMIBOLD, 10.12, INK)
-    _text(canvas, 65.0, 455.0, "INVOICE TOTAL", FONT_BOLD, 7.6, MUTED)
-    _text(
-        canvas,
-        65.0,
-        477.0,
-        format_currency(snapshot.total_payable, snapshot.business.currency),
-        FONT_SEMIBOLD,
-        10.12,
-        INK,
-    )
-    if payment.payment_reference:
-        _text(canvas, 299.0, 455.0, "PAYMENT REFERENCE", FONT_BOLD, 7.6, MUTED)
-        _text(
-            canvas,
-            299.0,
-            477.0,
-            payment.payment_reference,
-            FONT_SEMIBOLD,
-            10.12,
-            INK,
-        )
-    _line_top(canvas, 65.0, 496.0, 530.28, 496.0, HAIRLINE, 0.8)
-    _text(canvas, 65.0, 520.0, "REMAINING BALANCE", FONT_BOLD, 7.6, MUTED)
-    _text(
-        canvas,
-        530.28,
-        520.0,
-        format_currency(snapshot.remaining_balance, snapshot.business.currency),
-        FONT_SEMIBOLD,
-        10.12,
-        INK,
-        right=True,
-    )
-    _text(
-        canvas,
-        65.0,
-        550.0,
-        "This receipt confirms the full payment recorded for this invoice.",
-        FONT_REGULAR,
-        8.56,
-        INK,
-        word_spacing=WORD_SPACING,
-    )
-
-    _rounded_rect_top(
-        canvas, 322.0, 566.0, 225.28, 60.0, PANEL_CORNER_RADIUS, TOTAL_BOX
-    )
-    _text(canvas, 337.0, 589.0, "AMOUNT RECEIVED", FONT_BOLD, 8.0, INK)
+    _text(canvas, 337.0, amount_top + 23.0, "AMOUNT RECEIVED", FONT_BOLD, 8.0, INK)
     _text(
         canvas,
         532.28,
-        613.0,
+        amount_top + 47.0,
         format_currency(payment.amount_received, snapshot.business.currency),
         FONT_BLACK,
         17.85,
@@ -413,6 +352,196 @@ def _draw_receipt(canvas: Canvas, record: PaymentRecord, logo, logo_size) -> Non
         right=True,
     )
     _draw_receipt_footer(canvas, snapshot.business)
+
+
+def _draw_receipt_customer(canvas: Canvas, customer) -> float:
+    """Draw wrapped customer details and return the final text baseline."""
+    _text(canvas, LEFT, 197.0, "R E C E I V E D  F R O M", FONT_BOLD, 8.0, MUTED)
+    name_lines = _wrap_text(
+        customer.name, 270.0, FONT_BOLD, 14.0, word_spacing=WORD_SPACING
+    )
+    name_bottom = _draw_wrapped_text(
+        canvas, LEFT, 230.0, name_lines, FONT_BOLD, 14.0, INK, 17.0, WORD_SPACING
+    )
+    if not customer.email:
+        return name_bottom
+    email_lines = _wrap_text(customer.email, 270.0, FONT_REGULAR, 8.7, word_spacing=0.0)
+    return _draw_wrapped_text(
+        canvas,
+        LEFT,
+        name_bottom + 19.0,
+        email_lines,
+        FONT_REGULAR,
+        8.7,
+        MUTED,
+        11.5,
+        0.0,
+    )
+
+
+def _draw_receipt_payment_panel(
+    canvas: Canvas, snapshot: InvoiceSnapshot, payment: ConfirmedPayment, top: float
+) -> float:
+    """Draw a measured receipt panel and return its bottom edge."""
+    left = 65.0
+    right = 530.28
+    column_width = 216.0
+    purpose_lines = _wrap_text(
+        snapshot.payment_purpose, right - left, FONT_SEMIBOLD, 9.4
+    )
+    status_lines = _wrap_text(snapshot.receipt_status, column_width, FONT_SEMIBOLD, 9.4)
+    reference_lines = _wrap_text(
+        payment.payment_reference or "Not provided",
+        column_width,
+        FONT_SEMIBOLD,
+        9.4,
+        word_spacing=0.0,
+    )
+    purpose_bottom = top + 52.0 + (len(purpose_lines) - 1) * 13.5
+    detail_top = purpose_bottom + 27.0
+    status_bottom = (
+        detail_top + 21.0 + (max(len(status_lines), len(reference_lines)) - 1) * 12.5
+    )
+    amounts_top = status_bottom + 29.0
+    deposit_receipt = snapshot.receipt_status == "DEPOSIT RECEIVED"
+    balance_label = (
+        "REMAINING PROJECT BALANCE" if deposit_receipt else "REMAINING BALANCE"
+    )
+    confirmation_lines = _wrap_text(
+        _receipt_confirmation(snapshot, deposit_receipt),
+        right - left,
+        FONT_REGULAR,
+        8.56,
+    )
+    confirmation_top = amounts_top + 88.0
+    panel_bottom = confirmation_top + (len(confirmation_lines) - 1) * 11.5 + 22.0
+    _rounded_rect_top(
+        canvas,
+        LEFT,
+        top,
+        CONTENT_WIDTH,
+        panel_bottom - top,
+        PANEL_CORNER_RADIUS,
+        PAYMENT_BOX,
+    )
+    _text(canvas, left, top + 30.0, "PAYMENT FOR", FONT_BOLD, 7.6, MUTED)
+    _draw_wrapped_text(
+        canvas,
+        left,
+        top + 52.0,
+        purpose_lines,
+        FONT_SEMIBOLD,
+        9.4,
+        INK,
+        13.5,
+        WORD_SPACING,
+    )
+    _line_top(canvas, left, detail_top - 12.0, right, detail_top - 12.0, HAIRLINE, 0.8)
+    _draw_receipt_field(canvas, "PAYMENT STATUS", status_lines, left, detail_top)
+    _draw_receipt_field(canvas, "PAYMENT REFERENCE", reference_lines, 299.0, detail_top)
+    _line_top(
+        canvas, left, amounts_top - 12.0, right, amounts_top - 12.0, HAIRLINE, 0.8
+    )
+    if deposit_receipt:
+        _draw_receipt_field(
+            canvas,
+            "FULL AGREED PROJECT VALUE",
+            (
+                format_currency(
+                    snapshot.total_payable + snapshot.remaining_balance,
+                    snapshot.business.currency,
+                ),
+            ),
+            left,
+            amounts_top,
+        )
+        _draw_receipt_field(
+            canvas,
+            "DEPOSIT INVOICE TOTAL",
+            (format_currency(snapshot.total_payable, snapshot.business.currency),),
+            299.0,
+            amounts_top,
+        )
+    else:
+        _draw_receipt_field(
+            canvas,
+            "INVOICE TOTAL",
+            (format_currency(snapshot.total_payable, snapshot.business.currency),),
+            left,
+            amounts_top,
+        )
+    _line_top(
+        canvas, left, amounts_top + 40.0, right, amounts_top + 40.0, HAIRLINE, 0.8
+    )
+    _text(canvas, left, amounts_top + 61.0, balance_label, FONT_BOLD, 7.6, MUTED)
+    _text(
+        canvas,
+        right,
+        amounts_top + 61.0,
+        format_currency(snapshot.remaining_balance, snapshot.business.currency),
+        FONT_SEMIBOLD,
+        9.4,
+        INK,
+        right=True,
+    )
+    _draw_wrapped_text(
+        canvas,
+        left,
+        confirmation_top,
+        confirmation_lines,
+        FONT_REGULAR,
+        8.56,
+        INK,
+        11.5,
+        WORD_SPACING,
+    )
+    return panel_bottom
+
+
+def _draw_receipt_field(
+    canvas: Canvas, label: str, lines: tuple[str, ...], left: float, label_top: float
+) -> None:
+    _text(canvas, left, label_top, label, FONT_BOLD, 7.6, MUTED)
+    _draw_wrapped_text(
+        canvas, left, label_top + 21.0, lines, FONT_SEMIBOLD, 9.4, INK, 12.5, 0.0
+    )
+
+
+def _draw_wrapped_text(
+    canvas: Canvas,
+    left: float,
+    first_top: float,
+    lines: tuple[str, ...],
+    font: str,
+    size: float,
+    color: str,
+    leading: float,
+    word_spacing: float,
+) -> float:
+    for index, line in enumerate(lines):
+        _text(
+            canvas,
+            left,
+            first_top + index * leading,
+            line,
+            font,
+            size,
+            color,
+            word_spacing=word_spacing,
+        )
+    return first_top + (len(lines) - 1) * leading
+
+
+def _receipt_confirmation(snapshot: InvoiceSnapshot, deposit_receipt: bool) -> str:
+    if deposit_receipt:
+        return (
+            f"This receipt confirms the deposit payment recorded for invoice "
+            f"{snapshot.invoice.invoice_number}. The remaining project balance is still payable."
+        )
+    return (
+        f"This receipt confirms the full payment recorded for invoice "
+        f"{snapshot.invoice.invoice_number}."
+    )
 
 
 def _draw_receipt_header(
@@ -477,12 +606,9 @@ def _record_directory(record_dir: str | Path) -> Path:
 
 
 def _record_path(record_dir: str | Path, invoice_number: str) -> Path:
-    safe_number = re.sub(r"[^A-Za-z0-9._-]+", "-", invoice_number).strip(".-")
-    if not safe_number:
-        raise ValueError(
-            "Invoice number cannot produce an empty payment-record filename."
-        )
-    return _record_directory(record_dir) / f"{safe_number}.json"
+    return _record_directory(record_dir) / pdf_filename(invoice_number).replace(
+        ".pdf", ".json"
+    )
 
 
 def _write_record(
@@ -493,12 +619,18 @@ def _write_record(
     )
 
 
-def _receipt_destination(output_dir: str | Path, receipt_number: str) -> Path:
-    return resolve_project_path(output_dir) / receipt_filename(receipt_number)
+def _receipt_destination(
+    output_dir: str | Path, receipt_number: str, customer_name: str
+) -> Path:
+    return resolve_project_path(output_dir) / receipt_filename(
+        receipt_number, customer_name
+    )
 
 
-def _reserve_receipt_destination(output_dir: str | Path, receipt_number: str) -> Path:
-    destination = _receipt_destination(output_dir, receipt_number)
+def _reserve_receipt_destination(
+    output_dir: str | Path, receipt_number: str, customer_name: str
+) -> Path:
+    destination = _receipt_destination(output_dir, receipt_number, customer_name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
         destination.touch(exist_ok=False)

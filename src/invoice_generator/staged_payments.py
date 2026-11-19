@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .calculations import calculate_invoice, round_money
+from .calculations import InvoiceCalculation, calculate_invoice, round_money
 from .dates import due_date_for_issue_date
 from .loader import (
     load_business_config,
@@ -19,6 +20,7 @@ from .loader import (
     resolve_project_path,
 )
 from .models import (
+    BusinessConfig,
     Customer,
     InvoiceConfig,
     InvoiceModel,
@@ -27,12 +29,29 @@ from .models import (
 )
 from .payment_receipts import (
     DEFAULT_PAYMENT_RECORD_DIR,
+    PaymentRecord,
     create_payment_record,
+    load_payment_record,
     record_full_payment,
 )
-from .renderer import format_currency, render_invoice
+from .renderer import (
+    find_invoice_path,
+    format_currency,
+    invoice_filename,
+    render_invoice,
+)
 
 StageStatus = Literal["not_invoiced", "unpaid", "paid"]
+
+
+@dataclass(frozen=True, slots=True)
+class ExistingDepositRecovery:
+    """Validated historical deposit data that can be reviewed or registered."""
+
+    business: BusinessConfig
+    invoice: InvoiceConfig
+    calculation: InvoiceCalculation
+    original_invoice_path: Path
 
 
 class DepositPayment(InvoiceModel):
@@ -205,6 +224,79 @@ def create_deposit_invoice(
         project_path,
     )
     return destination
+
+
+def preview_existing_deposit(
+    project_path: str | Path,
+    invoice_path: str | Path,
+    business_path: str | Path = "data/business.json",
+    output_dir: str | Path = "output",
+    payment_record_dir: str | Path = DEFAULT_PAYMENT_RECORD_DIR,
+) -> Path:
+    """Render a non-customer-facing reconstruction of an issued deposit invoice."""
+    recovery = _prepare_existing_deposit_recovery(
+        project_path,
+        invoice_path,
+        business_path,
+        output_dir,
+        payment_record_dir,
+    )
+    reconstruction_dir = resolve_project_path(output_dir) / "internal-reconstructions"
+    return render_invoice(
+        recovery.business,
+        recovery.invoice,
+        recovery.calculation,
+        reconstruction_dir,
+        prototype=False,
+    )
+
+
+def register_existing_deposit(
+    project_path: str | Path,
+    invoice_path: str | Path,
+    *,
+    reconstruction_confirmed: bool,
+    business_path: str | Path = "data/business.json",
+    output_dir: str | Path = "output",
+    payment_record_dir: str | Path = DEFAULT_PAYMENT_RECORD_DIR,
+) -> PaymentRecord:
+    """Register a missing immutable payment snapshot after a reviewed reconstruction."""
+    if not reconstruction_confirmed:
+        raise ValueError(
+            "Confirm that the internal reconstruction matches the issued invoice before "
+            "registering its payment record."
+        )
+
+    recovery = _prepare_existing_deposit_recovery(
+        project_path,
+        invoice_path,
+        business_path,
+        output_dir,
+        payment_record_dir,
+    )
+    reconstruction_path = (
+        resolve_project_path(output_dir)
+        / "internal-reconstructions"
+        / invoice_filename(
+            recovery.invoice.invoice_number, recovery.invoice.customer.name
+        )
+    )
+    if not reconstruction_path.is_file():
+        raise FileNotFoundError(
+            "Internal reconstruction not found. Run preview_existing_deposit and review "
+            f"it before registration: {reconstruction_path}"
+        )
+
+    project = load_staged_project(project_path)
+    return create_payment_record(
+        recovery.business,
+        recovery.invoice,
+        recovery.calculation,
+        payment_record_dir,
+        payment_purpose=f"Upfront deposit for {project.service_description}",
+        receipt_status="DEPOSIT RECEIVED",
+        remaining_balance=project.remaining_balance,
+    )
 
 
 def record_deposit_payment(
@@ -409,6 +501,101 @@ def _final_balance_invoice(
             f"(deposit invoice {project.deposit_invoice_number}). "
             f"Remaining amount payable: {format_currency(project.remaining_balance, currency)}."
         ),
+    )
+
+
+def _prepare_existing_deposit_recovery(
+    project_path: str | Path,
+    invoice_path: str | Path,
+    business_path: str | Path,
+    output_dir: str | Path,
+    payment_record_dir: str | Path,
+) -> ExistingDepositRecovery:
+    """Validate source data before reconstructing a historical deposit invoice."""
+    project = load_staged_project(project_path)
+    if project.deposit_invoice_number is None:
+        raise ValueError("The staged project has no assigned deposit invoice number.")
+    if project.deposit_status == "paid":
+        try:
+            load_payment_record(payment_record_dir, project.deposit_invoice_number)
+        except FileNotFoundError as error:
+            raise ValueError(
+                "The deposit is marked paid but its payment record is missing. Review the "
+                "inconsistent project state; do not recover or register it automatically."
+            ) from error
+        raise ValueError(
+            "The deposit is already marked paid. Historical recovery is not applicable."
+        )
+    if project.deposit_status != "unpaid" or project.deposit_payment is not None:
+        raise ValueError(
+            "Historical recovery requires an unpaid deposit with no recorded payment."
+        )
+
+    original_invoice_path = find_invoice_path(
+        output_dir, project.deposit_invoice_number, project.customer.name
+    )
+    if original_invoice_path is None:
+        raise FileNotFoundError(
+            "The issued deposit invoice PDF is required for recovery but was not found: "
+            f"{resolve_project_path(output_dir)}"
+        )
+
+    business = load_business_config(business_path)
+    template = load_invoice_config(invoice_path)
+    invoice = _deposit_invoice(project, template, business.currency)
+    template_calculation = calculate_invoice(template)
+    calculation = calculate_invoice(invoice)
+    expected_due_date = due_date_for_issue_date(template.issue_date)
+
+    if template.invoice_number != project.deposit_invoice_number:
+        raise ValueError(
+            "Recovery invoice number does not match the staged project's assigned deposit "
+            "invoice number. Review the historical source configuration."
+        )
+    if template.customer != project.customer:
+        raise ValueError(
+            "Recovery customer does not match the staged project. Review the historical "
+            "source configuration."
+        )
+    if template.due_date != expected_due_date:
+        raise ValueError(
+            "Recovery due date does not match the required two-day deposit terms. Review "
+            "the historical source configuration."
+        )
+    if template_calculation.total_payable != project.deposit_amount:
+        raise ValueError(
+            "Recovery source total does not match the staged project's deposit amount. "
+            "Review the historical source configuration."
+        )
+    if (
+        invoice.invoice_number != template.invoice_number
+        or invoice.customer != template.customer
+        or invoice.issue_date != template.issue_date
+        or invoice.due_date != template.due_date
+        or invoice.items[0].unit_price != project.deposit_amount
+        or calculation.total_payable != template_calculation.total_payable
+    ):
+        raise ValueError(
+            "Reconstructed invoice details differ from the expected issued invoice. Review "
+            "the historical source configuration."
+        )
+    try:
+        existing_record = load_payment_record(
+            payment_record_dir, project.deposit_invoice_number
+        )
+    except FileNotFoundError:
+        pass
+    else:
+        if existing_record.payment is not None:
+            raise ValueError(
+                "The payment record already contains a confirmed payment while the staged "
+                "project is unpaid. Review the inconsistent state before proceeding."
+            )
+    return ExistingDepositRecovery(
+        business=business,
+        invoice=invoice,
+        calculation=calculation,
+        original_invoice_path=original_invoice_path,
     )
 
 

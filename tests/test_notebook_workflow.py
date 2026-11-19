@@ -58,7 +58,10 @@ def test_staged_notebook_is_valid_and_uses_staged_workflow() -> None:
     assert "create_final_balance_invoice" in source
     assert "record_final_balance_payment" in source
     assert "create_receipt" in source
-    assert "INVOICE_STAGED_OPERATION" in source
+    assert "preview_existing_deposit" in source
+    assert "register_existing_deposit" in source
+    assert 'OPERATION = "summary"' in source
+    assert "getenv" not in source
 
 
 @pytest.mark.filterwarnings(
@@ -83,32 +86,33 @@ def test_notebook_executes_with_sanitised_configuration(
         cwd=working_directory
     )
 
-    assert (tmp_path / "INV-EXAMPLE-001.pdf").is_file()
+    assert (tmp_path / "INV-EXAMPLE-001_Harbor-&-Pine-Co.pdf").is_file()
 
 
 @pytest.mark.filterwarnings(
     "ignore:Proactor event loop does not implement add_reader family of methods "
     "required for zmq.*:RuntimeWarning"
 )
-def test_staged_notebook_creates_a_sanitised_deposit_invoice(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_staged_notebook_creates_a_sanitised_deposit_invoice(tmp_path: Path) -> None:
     project_path = tmp_path / "project.json"
     shutil.copyfile(STAGED_PROJECT_EXAMPLE, project_path)
-    monkeypatch.setenv("INVOICE_STAGED_OPERATION", "create_deposit")
-    monkeypatch.setenv("INVOICE_STAGED_PROJECT_PATH", str(project_path))
-    monkeypatch.setenv("INVOICE_BUSINESS_PATH", str(BUSINESS_EXAMPLE))
-    monkeypatch.setenv("INVOICE_DEPOSIT_INVOICE_PATH", str(INVOICE_EXAMPLE))
-    monkeypatch.setenv("INVOICE_OUTPUT_DIR", str(tmp_path / "output"))
-    monkeypatch.setenv("INVOICE_PAYMENT_RECORD_DIR", str(tmp_path / "payment-records"))
-    monkeypatch.setenv("INVOICE_RECEIPT_DIR", str(tmp_path / "receipts"))
     notebook = nbformat.read(STAGED_NOTEBOOK_PATH, as_version=4)
+    notebook.cells[1].source += (
+        "\nfrom pathlib import Path\n"
+        "OPERATION = 'create_deposit'\n"
+        f"PROJECT_RECORD_PATH = Path({str(project_path)!r})\n"
+        f"BUSINESS_PATH = Path({str(BUSINESS_EXAMPLE)!r})\n"
+        f"DEPOSIT_INVOICE_PATH = Path({str(INVOICE_EXAMPLE)!r})\n"
+        f"OUTPUT_DIR = Path({str(tmp_path / 'output')!r})\n"
+        f"PAYMENT_RECORD_DIR = Path({str(tmp_path / 'payment-records')!r})\n"
+        f"RECEIPT_DIR = Path({str(tmp_path / 'receipts')!r})\n"
+    )
 
     NotebookClient(notebook, timeout=120, kernel_name="python3").execute(
         cwd=PROJECT_ROOT
     )
 
-    assert (tmp_path / "output" / "INV-EXAMPLE-001.pdf").is_file()
+    assert (tmp_path / "output" / "INV-EXAMPLE-001_Harbor-&-Pine-Co.pdf").is_file()
 
 
 @pytest.mark.filterwarnings(
@@ -137,7 +141,7 @@ def test_ordinary_notebook_creates_a_fictional_receipt(
             cwd=PROJECT_ROOT
         )
 
-    receipt = tmp_path / "receipts" / "RCT-000001.pdf"
+    receipt = tmp_path / "receipts" / "RCT-000001_Harbor-&-Pine-Co.pdf"
     assert receipt.is_file()
     assert len(PdfReader(receipt).pages) == 1
 
@@ -159,7 +163,7 @@ def test_workflow_generates_production_pdf_without_preview_labels(
     )
     text = "\n".join(page.extract_text() for page in PdfReader(output).pages)
 
-    assert output == tmp_path / "INV-NOTEBOOK-001.pdf"
+    assert output == tmp_path / "INV-NOTEBOOK-001_Harbor-&-Pine-Co.pdf"
     assert "DESIGN PREVIEW" not in text
     assert "EXAMPLE / 01" not in text
 

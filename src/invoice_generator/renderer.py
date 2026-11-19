@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from decimal import Decimal
 from importlib.resources import files
@@ -16,6 +15,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from .calculations import CalculatedLineItem, InvoiceCalculation, round_money
+from .filenames import pdf_filename
 from .layout import (
     ACCOUNT_HOLDER_SIZE,
     AMOUNT_RIGHT,
@@ -121,17 +121,6 @@ from .layout import (
 from .loader import resolve_project_path
 from .models import BusinessConfig, InvoiceConfig
 
-WINDOWS_RESERVED_FILENAMES = frozenset(
-    {
-        "CON",
-        "PRN",
-        "AUX",
-        "NUL",
-        *(f"COM{number}" for number in range(1, 10)),
-        *(f"LPT{number}" for number in range(1, 10)),
-    }
-)
-
 
 def render_invoice(
     business: BusinessConfig,
@@ -147,7 +136,9 @@ def render_invoice(
 
     register_lato_fonts()
     logo, logo_size = _load_logo(business.business.logo_path)
-    destination = _reserve_destination(output_dir, invoice.invoice_number)
+    destination = _reserve_destination(
+        output_dir, invoice.invoice_number, invoice.customer.name
+    )
 
     try:
         canvas = Canvas(str(destination), pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
@@ -179,14 +170,9 @@ def register_lato_fonts() -> None:
             pdfmetrics.registerFont(TTFont(name, str(font_dir.joinpath(filename))))
 
 
-def invoice_filename(invoice_number: str) -> str:
-    """Return a portable, predictable PDF filename for an invoice number."""
-    safe_number = re.sub(r"[^A-Za-z0-9._-]+", "-", invoice_number).strip(".-")
-    if not safe_number:
-        raise ValueError("Invoice number cannot produce an empty filename.")
-    if safe_number.split(".", maxsplit=1)[0].upper() in WINDOWS_RESERVED_FILENAMES:
-        raise ValueError("Invoice number cannot use a Windows-reserved filename.")
-    return f"{safe_number}.pdf"
+def invoice_filename(invoice_number: str, customer_name: str | None = None) -> str:
+    """Return an invoice filename, adding a readable customer suffix when supplied."""
+    return pdf_filename(invoice_number, customer_name)
 
 
 def format_currency(amount: Decimal, currency: str) -> str:
@@ -195,10 +181,51 @@ def format_currency(amount: Decimal, currency: str) -> str:
     return f"{symbol} {round_money(amount):,.2f}"
 
 
-def _reserve_destination(output_dir: str | Path, invoice_number: str) -> Path:
+def invoice_path_candidates(
+    output_dir: str | Path, invoice_number: str, customer_name: str
+) -> tuple[Path, Path]:
+    """Return the current descriptive and legacy paths for one invoice."""
     directory = resolve_project_path(output_dir)
-    directory.mkdir(parents=True, exist_ok=True)
-    destination = directory / invoice_filename(invoice_number)
+    return (
+        directory / invoice_filename(invoice_number, customer_name),
+        directory / invoice_filename(invoice_number),
+    )
+
+
+def find_invoice_path(
+    output_dir: str | Path, invoice_number: str, customer_name: str
+) -> Path | None:
+    """Locate either a current descriptive invoice or a historical legacy invoice."""
+    return next(
+        (
+            path
+            for path in invoice_path_candidates(
+                output_dir, invoice_number, customer_name
+            )
+            if path.is_file()
+        ),
+        None,
+    )
+
+
+def _reserve_destination(
+    output_dir: str | Path, invoice_number: str, customer_name: str
+) -> Path:
+    destination, legacy_destination = invoice_path_candidates(
+        output_dir, invoice_number, customer_name
+    )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    number_stem = legacy_destination.stem
+    existing = next(
+        (
+            path
+            for path in destination.parent.glob(f"{number_stem}_*.pdf")
+            if path.is_file()
+        ),
+        legacy_destination if legacy_destination.exists() else None,
+    )
+    if existing is not None:
+        raise FileExistsError(f"Invoice PDF already exists: {existing}")
     try:
         destination.touch(exist_ok=False)
     except FileExistsError as error:
@@ -939,16 +966,30 @@ def _wrap_notes(value: str) -> tuple[str, ...]:
 
 
 def _wrap_text(
-    value: str, maximum_width: float, font: str, size: float
+    value: str,
+    maximum_width: float,
+    font: str,
+    size: float,
+    *,
+    word_spacing: float = WORD_SPACING,
 ) -> tuple[str, ...]:
+    """Wrap text using font metrics, splitting unbroken tokens when necessary."""
     words = value.split()
     if not words:
         return ()
     lines: list[str] = []
     current = ""
     for word in words:
+        if _text_width(word, font, size, word_spacing) > maximum_width:
+            if current:
+                lines.append(current)
+                current = ""
+            lines.extend(
+                _split_long_word(word, maximum_width, font, size, word_spacing)
+            )
+            continue
         candidate = word if not current else f"{current} {word}"
-        if current and _text_width(candidate, font, size, WORD_SPACING) > maximum_width:
+        if current and _text_width(candidate, font, size, word_spacing) > maximum_width:
             lines.append(current)
             current = word
         else:
@@ -984,17 +1025,19 @@ def _draw_notes(canvas: Canvas, lines: tuple[str, ...], rows_bottom: float) -> N
         )
 
 
-def _split_long_word(value: str, maximum_width: float) -> tuple[str, ...]:
+def _split_long_word(
+    value: str,
+    maximum_width: float,
+    font: str = FONT_SEMIBOLD,
+    size: float = DESCRIPTION_SIZE,
+    word_spacing: float = WORD_SPACING,
+) -> tuple[str, ...]:
     """Split an unbroken token so it remains inside the description column."""
     fragments: list[str] = []
     current = ""
     for character in value:
         candidate = f"{current}{character}"
-        if (
-            current
-            and _text_width(candidate, FONT_SEMIBOLD, DESCRIPTION_SIZE, WORD_SPACING)
-            > maximum_width
-        ):
+        if current and _text_width(candidate, font, size, word_spacing) > maximum_width:
             fragments.append(current)
             current = character
         else:
