@@ -14,7 +14,7 @@ Version 1.0 is a responsive, local-first web application for freelancers and sma
 
 ## Rules visible to the user
 
-An invoice can be issued without recording a payment. A receipt requires an explicit confirmed payment. Amounts must settle whole obligations exactly. Recurring payments can cover multiple complete periods in the same plan. Each period carries its own dates, frozen price and settlement record, including periods with no invoice. Changes to profiles, prices or terms do not edit previously issued PDFs. See [financial rules](financial-rules.md) for dates, reporting, amounts, cancellation and reversal.
+An invoice can be issued without recording a payment. A receipt requires an explicit confirmed payment. Users can confirm payment alone or request receipt generation in the same action. Amounts must settle whole obligations exactly. Recurring payments can cover multiple complete periods in the same plan. Each period carries its own dates, frozen price and settlement record, including periods with no invoice. Changes to profiles, prices or terms do not edit previously issued PDFs. See [financial rules](financial-rules.md) for business defaults, dates, reporting, amounts, cancellation and reversal.
 
 The product tracks billing obligations locally. It cannot verify bank activity or see records in another device, browser profile, or origin. Users need backups to move or recover records. See [local persistence and migration](architecture.md).
 
