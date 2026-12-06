@@ -1,6 +1,9 @@
 import type { FrozenCurrency, Scope } from './ledger';
 
-export interface ReportCursor { date: string; key: string }
+export interface ReportCursor {
+  date: string;
+  key: string;
+}
 export interface ReportQuery {
   from?: string;
   through?: string;
@@ -40,7 +43,7 @@ export interface ActivityRow {
   customerName: string;
   currency: FrozenCurrency;
   amount?: string;
-  target: {kind: 'invoice' | 'payment' | 'plan'; id: string};
+  target: { kind: 'invoice' | 'payment' | 'plan'; id: string };
 }
 export interface ReportPage {
   items: readonly ObligationReportRow[];

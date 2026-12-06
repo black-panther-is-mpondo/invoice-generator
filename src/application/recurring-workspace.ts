@@ -74,7 +74,12 @@ export interface RecurringLedger extends Pick<
 > {
   listPlans(
     scope: Scope,
-    query?: { customerId?:string; prefix?: string; after?: PlanCursor; limit?: number },
+    query?: {
+      customerId?: string;
+      prefix?: string;
+      after?: PlanCursor;
+      limit?: number;
+    },
   ): Promise<{ items: readonly PlanSummary[]; next?: PlanCursor }>;
   planDetail(scope: Scope, id: string): Promise<PlanDetail>;
   periodPage(

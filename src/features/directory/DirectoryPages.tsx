@@ -396,7 +396,14 @@ function RecordDetails({
           </Link>
         )}
       </div>
-      {kind === 'customer' && <Link className="button button-secondary" to={base+'/'+item.id+'/billing'}>Billing and balances</Link>}
+      {kind === 'customer' && (
+        <Link
+          className="button button-secondary"
+          to={base + '/' + item.id + '/billing'}
+        >
+          Billing and balances
+        </Link>
+      )}
       {'unitRate' in item ? (
         <dl className="space-y-3">
           <div>

@@ -38,7 +38,7 @@ import type { Row } from './schema';
 
 const stores = [...obligationStores, 'customers'] as const;
 const listQuery = z.strictObject({
-  customerId:id.optional(),
+  customerId: id.optional(),
   prefix: z.string().max(65536).optional(),
   after: z.strictObject({ state: planState, id }).optional(),
   limit: z.int().min(1).max(100).optional(),
@@ -82,7 +82,7 @@ export function connectRecurring(ops: Operations): RecurringLedger {
           after,
           limit = 25,
         } = decode(listQuery, raw, 'plan list');
-        if(customerId)await db.getOwned('customers',customerId,businessId);
+        if (customerId) await db.getOwned('customers', customerId, businessId);
         const search = normalizedName(prefix);
         const items: PlanSummary[] = [];
         let position: PlanCursor | undefined = after;
@@ -106,7 +106,7 @@ export function connectRecurring(ops: Operations): RecurringLedger {
             .limit(64)
             .toArray();
           for (const raw of batch) {
-            if(customerId&&raw.customerId!==customerId)continue;
+            if (customerId && raw.customerId !== customerId) continue;
             const { result } = await summary(
               db.owned('recurring_plans', raw, businessId),
             );

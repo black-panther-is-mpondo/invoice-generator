@@ -24,8 +24,7 @@ export function AppShell() {
   const section = sections.find(
     ({ path }) =>
       matchPath(path, pathname) ||
-      (['/customers', '/settings', '/invoices'].includes(path) &&
-        pathname.startsWith(path + '/')),
+      (path !== '/' && pathname.startsWith(path + '/')),
   );
   const title = section?.label ?? 'Page not found';
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;

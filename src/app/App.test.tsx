@@ -87,7 +87,7 @@ it('uses the same shell and indicates the current page across all six sections',
       .map((link) => link.textContent),
   ).toEqual(sectionNames);
   expect(
-    within(main).getByRole('heading', { level: 1, name: 'Overview' }),
+    await within(main).findByRole('heading', { level: 1, name: 'Overview' }),
   ).toBeTruthy();
 
   for (const name of sectionNames) {

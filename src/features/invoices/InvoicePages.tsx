@@ -179,17 +179,25 @@ export function InvoiceStatus({ invoice }: { invoice: InvoiceListItem }) {
 
 export function InvoiceListPage() {
   const { status } = useWorkspace();
-  const { planId,customerId } = useParams();
+  const { planId, customerId } = useParams();
   return (
     <InvoicePage
-      title={customerId?'Customer invoices':planId ? 'Plan invoices' : 'Invoices'}
+      title={
+        customerId ? 'Customer invoices' : planId ? 'Plan invoices' : 'Invoices'
+      }
       back={
         planId
           ? { label: 'Back to plan', to: '/recurring/' + planId }
-          : customerId?{label:'Back to customer billing',to:'/customers/'+customerId+'/billing'}:undefined
+          : customerId
+            ? {
+                label: 'Back to customer billing',
+                to: '/customers/' + customerId + '/billing',
+              }
+            : undefined
       }
       action={
-        !planId && !customerId &&
+        !planId &&
+        !customerId &&
         status.kind === 'open' &&
         status.data && (
           <div className="flex flex-wrap gap-2">
@@ -228,7 +236,7 @@ function InvoiceList({
   ledger: InvoiceWorkspace;
   data: LedgerContext;
   planId?: string;
-  customerId?:string;
+  customerId?: string;
 }) {
   const { query, update } = use(InvoiceFiltersContext)!;
   const revision = data.settings.ledgerRevision;

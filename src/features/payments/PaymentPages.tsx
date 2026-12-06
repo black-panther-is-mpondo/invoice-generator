@@ -62,7 +62,9 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
             ? 'Project payments and receipts'
             : planId
               ? 'Recurring payments and receipts'
-              : customerId?'Customer payments and receipts':'Receipts'
+              : customerId
+                ? 'Customer payments and receipts'
+                : 'Receipts'
           : mode === 'new'
             ? 'Record payment'
             : 'Payment details'
@@ -76,7 +78,12 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
               }
             : planId
               ? { label: 'Back to plan', to: '/recurring/' + planId }
-              : customerId?{label:'Back to customer billing',to:'/customers/'+customerId+'/billing'}:undefined
+              : customerId
+                ? {
+                    label: 'Back to customer billing',
+                    to: '/customers/' + customerId + '/billing',
+                  }
+                : undefined
           : planId
             ? { label: 'Back to plan', to: '/recurring/' + planId }
             : { label: 'Back to receipts', to: '/receipts' }
@@ -157,7 +164,7 @@ function PaymentList({
   projectId,
   planId,
   customerId,
-}: Props & { projectId?: string; planId?: string;customerId?:string }) {
+}: Props & { projectId?: string; planId?: string; customerId?: string }) {
   const [query, setQuery] = useState<PaymentQuery>({});
   const [pagination, setPagination] = useState<{
     revision: number;

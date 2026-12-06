@@ -45,12 +45,14 @@ type Mode = 'list' | 'new' | 'detail' | 'draft';
 const root = '/recurring';
 
 export default function RecurringPages({ mode }: { mode: Mode }) {
-  const { planId, index, draftId,customerId } = useParams();
+  const { planId, index, draftId, customerId } = useParams();
   return (
     <InvoicePage
       title={
         mode === 'list'
-          ? customerId?'Customer recurring plans':'Recurring'
+          ? customerId
+            ? 'Customer recurring plans'
+            : 'Recurring'
           : mode === 'new'
             ? 'New billing plan'
             : mode === 'draft'
@@ -59,14 +61,20 @@ export default function RecurringPages({ mode }: { mode: Mode }) {
       }
       back={
         mode === 'list'
-          ? customerId?{label:'Back to customer billing',to:'/customers/'+customerId+'/billing'}:undefined
+          ? customerId
+            ? {
+                label: 'Back to customer billing',
+                to: '/customers/' + customerId + '/billing',
+              }
+            : undefined
           : {
               label: mode === 'draft' ? 'Back to plan' : 'Back to recurring',
               to: mode === 'draft' ? root + '/' + planId : root,
             }
       }
       action={
-        mode === 'list' && !customerId && (
+        mode === 'list' &&
+        !customerId && (
           <Link className="button" to={root + '/new'}>
             New billing plan
           </Link>
@@ -79,7 +87,11 @@ export default function RecurringPages({ mode }: { mode: Mode }) {
             <Access workspace={workspace} data={data}>
               {(props) =>
                 mode === 'list' ? (
-                  <PlanList key={customerId??'all'} {...props} customerId={customerId}/>
+                  <PlanList
+                    key={customerId ?? 'all'}
+                    {...props}
+                    customerId={customerId}
+                  />
                 ) : mode === 'new' ? (
                   <NewPlan {...props} />
                 ) : (
@@ -177,7 +189,11 @@ function RequestFeedback({
   );
 }
 
-function PlanList({ ledger, data,customerId }: Props & {customerId?:string}) {
+function PlanList({
+  ledger,
+  data,
+  customerId,
+}: Props & { customerId?: string }) {
   const [prefix, setPrefix] = useState('');
   const [pagination, setPagination] = useState<{
     version: string;
@@ -193,8 +209,11 @@ function PlanList({ ledger, data,customerId }: Props & {customerId?:string}) {
   const read = useCallback(() => {
     void version;
     void attempt;
-    return ledger.listPlans({ businessId }, { customerId,prefix, after: cursors?.at(-1) });
-  }, [ledger, businessId, version, attempt, prefix, cursors,customerId]);
+    return ledger.listPlans(
+      { businessId },
+      { customerId, prefix, after: cursors?.at(-1) },
+    );
+  }, [ledger, businessId, version, attempt, prefix, cursors, customerId]);
   const { state } = useRead(read);
   function reconcile() {
     const generation = data.settings.generation;

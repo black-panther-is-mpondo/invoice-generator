@@ -94,7 +94,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
         )
           failure('validation', 'payment date range or cursor');
         if (projectId) await db.getOwned('projects', projectId, businessId);
-        if(customerId)await db.getOwned('customers',customerId,businessId);
+        if (customerId) await db.getOwned('customers', customerId, businessId);
         if (planId) await db.getOwned('recurring_plans', planId, businessId);
         const search = normalizedName(prefix);
         const items: PaymentListItem[] = [];
@@ -135,7 +135,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
             .toArray();
           for (const raw of batch) {
             const row = db.owned('payments', raw, businessId);
-            if(customerId&&row.customerId!==customerId)continue;
+            if (customerId && row.customerId !== customerId) continue;
             if (
               row.kind === 'reversal' ||
               row.effectiveDate < from ||

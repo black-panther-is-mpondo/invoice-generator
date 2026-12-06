@@ -126,7 +126,10 @@ export function createAppRouter() {
         <Route path="recurring">
           <Route index element={<RecurringPages mode="list" />} />
           <Route path="new" element={<RecurringPages mode="new" />} />
-          <Route path="customer/:customerId" element={<RecurringPages mode="list" />} />
+          <Route
+            path="customer/:customerId"
+            element={<RecurringPages mode="list" />}
+          />
           <Route path=":planId" element={<RecurringPages mode="detail" />} />
           <Route
             path=":planId/period/:index/draft"
@@ -143,7 +146,10 @@ export function createAppRouter() {
           <Route path="new/:invoiceId" element={<PaymentPages mode="new" />} />
           <Route path=":paymentId" element={<PaymentPages mode="detail" />} />
           <Route path="plan/:planId" element={<PaymentPages mode="list" />} />
-          <Route path="customer/:customerId" element={<PaymentPages mode="list" />} />
+          <Route
+            path="customer/:customerId"
+            element={<PaymentPages mode="list" />}
+          />
           <Route
             path="plan/:planId/new"
             element={<PaymentPages mode="new" />}
