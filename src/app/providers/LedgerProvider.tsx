@@ -25,6 +25,7 @@ export function LedgerProvider({
     let opening: Promise<void> | undefined;
     let unsubscribe: (() => void) | undefined;
     let reading = 0;
+    let observedGeneration: string | undefined;
     let reconciliationIssue: unknown;
     let reconciling = false;
 
@@ -45,6 +46,14 @@ export function LedgerProvider({
       try {
         const data = await source.ledger.context();
         if (active && !reloadRequired && current === reading) {
+          if (observedGeneration && data?.settings.generation !== observedGeneration) {
+            fail(new LedgerError('reload_required', true));
+            reloadRequired = true;
+            unsubscribe?.();
+            source.ledger.close();
+            return;
+          }
+          observedGeneration = data?.settings.generation;
           const issue = reconciliationIssue;
           setStatus((previous) => {
             if (previous.kind === 'open' && previous.workspace === source) {

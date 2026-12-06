@@ -86,8 +86,8 @@ function BackupTools({ledger,data}:{ledger:BackupLedger;data?:LedgerContext}){
     {data&&<button className="button" disabled={pending} onClick={exportBackup}>Export backup</button>}
     <form className="space-y-3 border-t border-border pt-4" onSubmit={inspect}>
       <h3 className="font-semibold">Restore backup</h3>
-      <p className="text-sm text-muted-foreground">Restore into empty storage or replace a ledger for the same business. This is not a merge. Export the current ledger first if it exists.</p>
-      <label className="block"><span className="field-label">Backup JSON file</span>
+      <p className="text-sm text-muted-foreground">Restore into empty storage or replace a ledger for the same business. This is not a merge. Export the current ledger first if it exists. Historical migration bundles require explicit customer, project, number, receipt-date and original-file mappings. Import them into empty storage.</p>
+      <label className="block"><span className="field-label">Backup or reviewed legacy migration JSON file</span>
         <input type="file" className="control w-full min-w-0" accept=".json,application/json" disabled={pending} onChange={event=>{setFile(event.target.files?.[0]);setReview(undefined);setConfirmed(false);setAuthoritative(false);}}/></label>
       <button className="button button-secondary" type="submit" disabled={!file||pending}>Validate and review backup</button>
     </form>

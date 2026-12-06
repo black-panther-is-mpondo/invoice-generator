@@ -7,6 +7,7 @@ import {canonicalJson, nextRevision, sha256} from './core';
 import type {Operations} from './core';
 import {decode, failure} from './database';
 import {prepareLogo,preparePdf} from './assets';
+import {convertLegacy,isLegacyBundle} from './legacy-migration';
 import {decodeRecords,emptySnapshot,recordTables,sequenceKey,tableNames,validateSnapshot} from './backup-snapshot';
 import type {Snapshot} from './backup-snapshot';
 import {hash,id,instant,numberedKind,positive,revision,schemas,year} from './schema';
@@ -86,10 +87,15 @@ async function encodeSnapshot(snapshot:Snapshot,exportedAt:string){
   if(blob.size>BACKUP_FILE_LIMIT)failure('validation','backup file limit');
   return {blob,filename:'invoice_generator_backup_'+exportedAt.slice(0,19).replace(/[^0-9]/g,'')+'.json'};
 }
-async function readBackup(file:Blob){
+async function readBackup(file:Blob,newId:()=>string){
   if(file.size<1||file.size>BACKUP_FILE_LIMIT)failure('validation','backup file limit');
   let raw:unknown;
   try{raw=JSON.parse(await file.text());}catch{failure('validation','invalid backup JSON');}
+  if(isLegacyBundle(raw)){
+    const exportedAt=new Date().toISOString();
+    const snapshot=await convertLegacy(raw,exportedAt,newId,decodeBase64);
+    return {snapshot,digest:await digest(raw),summary:summarize(snapshot,exportedAt)};
+  }
   const {digest:claimed,...body}=decode(envelope,raw,'backup envelope');
   if(await digest(body)!==claimed)failure('corrupt_record','backup envelope digest');
   const snapshot=decodeRecords(body.records);
@@ -171,7 +177,7 @@ export function connectBackup(ops:Operations):BackupLedger{
     },
     async inspect(file){
       pending=undefined;
-      const parsed=await readBackup(file);
+      const parsed=await readBackup(file,ops.newId);
       const review:BackupReview={summary:parsed.summary,digest:parsed.digest,destination:destination(await ops.context())};
       if(review.destination&&review.destination.businessId!==review.summary.businessId)
         failure('scope_mismatch','different business replacement');
