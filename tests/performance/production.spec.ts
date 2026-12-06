@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type {} from '../ledger-browser/harness/qa';
+import { lighthouseEvidence } from './lighthouse';
 
 type Sample = {lcp:number|null;cls:number|null;interactionMs:number|null;interactionCount:number;readyMs:number;resources:{name:string;transferSize:number;encodedBodySize:number}[]};
 declare global {
@@ -83,6 +84,7 @@ async function interact(page:Page,route:'overview'|'editor'){
 
 for(const size of ['small','representative'] as const){
   test('measures production on '+size+' fictional ledger',async({browser},info)=>{
+    if(process.env.QA_LIGHTHOUSE_CLI&&size==='representative')test.setTimeout(1_800_000);
     const fixtureContext=await browser.newContext();
     const fixturePage=await fixtureContext.newPage();
     let seed:Awaited<ReturnType<Window['makeQaFixture']>>;
@@ -147,9 +149,10 @@ for(const size of ['small','representative'] as const){
         }
       }
     }finally{await context.close();}
-    const evidence={fixture:seedEvidence,restoreMs,environment:{os:platform(),release:release(),cpu:cpus()[0]?.model,logicalCores:cpus().length,ramBytes:totalmem(),node:process.version,browser:browser.version(),
+    const lighthouse=size==='representative'?await lighthouseEvidence(backup,seed.draftId,info):{status:'not run',reason:'Representative fixture only'};
+    const evidence={fixture:seedEvidence,restoreMs,lighthouse,environment:{os:platform(),release:release(),cpu:cpus()[0]?.model,logicalCores:cpus().length,ramBytes:totalmem(),node:process.version,browser:browser.version(),
       profile:'desktop unthrottled; mobile 390x844, CPU 4x, latency 150ms, 1.6Mbps down/750kbps up; HTTP cache disabled and cleared, existing fictional ledger'},results,build:await inventory('dist')};
     await info.attach('qa-metrics-'+size+'.json',{body:JSON.stringify(evidence,null,2),contentType:'application/json'});
-    console.log(JSON.stringify({size,pdf:seedEvidence.pdf,restoreMs,metrics:Object.fromEntries(Object.entries(results).map(([key,{lcpP75,clsP75,scriptedInteractionP75}])=>[key,{lcpP75,clsP75,scriptedInteractionP75}]))}));
+    console.log(JSON.stringify({size,pdf:seedEvidence.pdf,restoreMs,lighthouse,metrics:Object.fromEntries(Object.entries(results).map(([key,{lcpP75,clsP75,scriptedInteractionP75}])=>[key,{lcpP75,clsP75,scriptedInteractionP75}]))}));
   });
 }

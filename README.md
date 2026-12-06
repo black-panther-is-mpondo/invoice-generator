@@ -44,6 +44,8 @@ Open [Invoices on the development server](http://127.0.0.1:5173/#/invoices) and 
 | `npm run test:watch` | Run Vitest in watch mode. |
 | `npm run test:e2e` | Build and run the Chromium suite against an isolated production preview. |
 | `npm run check` | Check formatting, lint, run Vitest, check types and build. |
+| `npm run test:e2e:matrix` | Opt-in Firefox and WebKit suite against existing dist. |
+| `npm run test:performance` | Isolated fictional production and PDF benchmarks against existing dist. |
 
 For production review, run `npm run build` and then `npm run preview`. Open [the production preview](http://127.0.0.1:4173/).
 
@@ -53,6 +55,8 @@ Install Playwright's Chromium headless shell after installing dependencies. Repe
 npx playwright install chromium --only-shell
 npm run test:e2e
 ```
+
+For Implementation 14 QA, see [local QA measurements](docs/qa-measurement.md). The benchmark and additional browser matrix are opt-in and do not change the normal development checks.
 
 ## Application structure
 
