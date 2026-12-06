@@ -17,7 +17,7 @@ Use small fixtures that expose specific financial risks. Prefer assertions on am
 
 Record reference commands, environment, result and skips in each implementation report. Keep generated test PDFs, screenshots and reports out of Git. Later verification automation can run lint, checks, unit/integration and authorised browser suites.
 
-## Proposed development commands
+## Development commands
 
 | Command | Intended responsibility |
 | --- | --- |
@@ -25,7 +25,7 @@ Record reference commands, environment, result and skips in each implementation 
 | `npm run check` | Run formatting checks, lint, strict type checks, unit/integration tests and a production build. |
 | `npm run test:e2e` | Run the Playwright browser suite against a local app or production preview. |
 
-These scripts are specified for later milestones. Implementation 01 has no application or npm scripts to run.
+Implementation 07 uses the production Chromium suite for ordinary drafts, filtering, mobile preview, reload, cross-tab edits and the disabled issuance action. The isolated ledger browser suite exercises the real reservation, renderer failure, storage rollback, retry and original recovery with an injected fictional renderer. The production site excludes that harness. [Local commands and screenshot locations](../README.md#local-development)
 
 ## Engineering targets and measurement
 

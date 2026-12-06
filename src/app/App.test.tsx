@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { App } from '@/app/App';
+import { App, createAppRouter } from '@/app/App';
 import { emptyShellWorkspace } from './workspace-fixture.test-helper';
 
 const sectionNames = [
@@ -30,8 +30,15 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
+const routers: ReturnType<typeof createAppRouter>[] = [];
+function testRouter() {
+  const router = createAppRouter();
+  routers.push(router);
+  return router;
+}
 afterEach(() => {
   cleanup();
+  for (const router of routers.splice(0)) router.dispose();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.theme;
@@ -72,7 +79,7 @@ function mockSystemAppearance(initialDark: boolean) {
 }
 
 it('uses the same shell and indicates the current page across all six sections', async () => {
-  render(<App workspaceFactory={workspaceFactory} />);
+  render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
   const main = screen.getByRole('main');
   expect(
     nav()
@@ -94,7 +101,9 @@ it('uses the same shell and indicates the current page across all six sections',
 });
 
 it('preserves accessible link names and restores the sidebar preference', () => {
-  const { unmount } = render(<App workspaceFactory={workspaceFactory} />);
+  const { unmount } = render(
+    <App router={testRouter()} workspaceFactory={workspaceFactory} />,
+  );
   fireEvent.click(
     screen.getByRole('button', { name: 'Collapse sidebar', expanded: true }),
   );
@@ -105,7 +114,7 @@ it('preserves accessible link names and restores the sidebar preference', () => 
   expect(window.localStorage.getItem(sidebarKey)).toBe('collapsed');
   unmount();
 
-  render(<App workspaceFactory={workspaceFactory} />);
+  render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
   fireEvent.click(
     screen.getByRole('button', { name: 'Expand sidebar', expanded: false }),
   );
@@ -115,7 +124,7 @@ it('preserves accessible link names and restores the sidebar preference', () => 
 
 it('defaults to System and responds to live system changes only in System mode', async () => {
   const changeSystemAppearance = mockSystemAppearance(true);
-  render(<App workspaceFactory={workspaceFactory} />);
+  render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
 
   expect(appearanceSelect().value).toBe('system');
   expect(document.documentElement.dataset.theme).toBe('dark');
@@ -135,19 +144,21 @@ it('defaults to System and responds to live system changes only in System mode',
 it.each(['light', 'dark', 'system'])(
   'persists the %s appearance across mounts',
   async (appearance) => {
-    const { unmount } = render(<App workspaceFactory={workspaceFactory} />);
+    const { unmount } = render(
+      <App router={testRouter()} workspaceFactory={workspaceFactory} />,
+    );
     await selectAppearance(appearance);
     expect(window.localStorage.getItem(appearanceKey)).toBe(appearance);
     unmount();
 
-    render(<App workspaceFactory={workspaceFactory} />);
+    render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
     expect(appearanceSelect().value).toBe(appearance);
   },
 );
 
 it('keeps the two appearance selectors in sync', async () => {
   window.history.replaceState(null, '', '/#/settings');
-  render(<App workspaceFactory={workspaceFactory} />);
+  render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
   const settingsSelect = await within(
     screen.getByRole('main'),
   ).findByRole<HTMLSelectElement>('combobox', { name: 'Appearance' });
@@ -161,7 +172,7 @@ it('ignores malformed appearance and sidebar values', () => {
   mockSystemAppearance(true);
   window.localStorage.setItem(appearanceKey, '{"theme":"light"}');
   window.localStorage.setItem(sidebarKey, 'unknown');
-  render(<App workspaceFactory={workspaceFactory} />);
+  render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
   expect(appearanceSelect().value).toBe('system');
   expect(document.documentElement.dataset.theme).toBe('dark');
   expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeTruthy();
@@ -171,7 +182,7 @@ it('supports both preferences for the session when browser storage is inaccessib
   vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
     throw new DOMException('Storage is unavailable', 'SecurityError');
   });
-  render(<App workspaceFactory={workspaceFactory} />);
+  render(<App router={testRouter()} workspaceFactory={workspaceFactory} />);
   expect(appearanceSelect().value).toBe('system');
   await selectAppearance('dark');
   expect(document.documentElement.dataset.theme).toBe('dark');

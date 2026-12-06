@@ -1,5 +1,10 @@
 import { lazy } from 'react';
-import { HashRouter, Route, Routes } from 'react-router';
+import {
+  createHashRouter,
+  createRoutesFromElements,
+  Route,
+  RouterProvider,
+} from 'react-router';
 
 import { AppShell } from '@/app/layouts/AppShell';
 import { AppearanceProvider } from '@/app/providers/AppearanceProvider';
@@ -48,79 +53,107 @@ const DirectoryRecordPage = lazy(() =>
     default: module.DirectoryRecordPage,
   })),
 );
+const InvoiceLayout = lazy(() =>
+  import('@/features/invoices/InvoicePages').then(({ InvoiceLayout }) => ({
+    default: InvoiceLayout,
+  })),
+);
+const InvoiceListPage = lazy(() =>
+  import('@/features/invoices/InvoicePages').then(({ InvoiceListPage }) => ({
+    default: InvoiceListPage,
+  })),
+);
+const InvoiceDetailPage = lazy(
+  () => import('@/features/invoices/InvoiceDetailPage'),
+);
+const InvoiceEditorPage = lazy(
+  () => import('@/features/invoices/InvoiceEditorPage'),
+);
+
+export function createAppRouter() {
+  return createHashRouter(
+    createRoutesFromElements(
+      <Route element={<AppShell />}>
+        {sections
+          .slice(0, 4)
+          .filter(({ path }) => path !== '/invoices')
+          .map((section) => (
+            <Route
+              key={section.path}
+              path={section.path}
+              element={
+                <PlaceholderPage
+                  title={section.label}
+                  description={
+                    'description' in section ? section.description : undefined
+                  }
+                />
+              }
+            />
+          ))}
+        <Route
+          path="invoices"
+          element={<InvoiceLayout />}
+          errorElement={
+            <div className="p-6">
+              <h1>Invoices</h1>
+              <p role="alert">The invoice page could not load.</p>
+              <button
+                className="button"
+                onClick={() => window.location.reload()}
+              >
+                Reload page
+              </button>
+            </div>
+          }
+        >
+          <Route index element={<InvoiceListPage />} />
+          <Route path="new" element={<InvoiceEditorPage />} />
+          <Route path=":id" element={<InvoiceDetailPage />} />
+          <Route path=":id/edit" element={<InvoiceEditorPage />} />
+        </Route>
+        <Route path="settings">
+          <Route index element={<SettingsPage />} />
+          <Route path="business" element={<BusinessSettingsPage />} />
+          <Route path="documents" element={<DocumentSettingsPage />} />
+          <Route path="numbering" element={<NumberingPage />} />
+          <Route path="storage" element={<StoragePage />} />
+          <Route path="services" element={<DirectoryLayout kind="service" />}>
+            <Route index element={<DirectoryListPage />} />
+            <Route path="new" element={<DirectoryRecordPage mode="new" />} />
+            <Route path=":id" element={<DirectoryRecordPage mode="view" />} />
+            <Route
+              path=":id/edit"
+              element={<DirectoryRecordPage mode="edit" />}
+            />
+          </Route>
+        </Route>
+        <Route path="customers" element={<DirectoryLayout kind="customer" />}>
+          <Route index element={<DirectoryListPage />} />
+          <Route path="new" element={<DirectoryRecordPage mode="new" />} />
+          <Route path=":id" element={<DirectoryRecordPage mode="view" />} />
+          <Route
+            path=":id/edit"
+            element={<DirectoryRecordPage mode="edit" />}
+          />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>,
+    ),
+  );
+}
 
 export function App({
   workspaceFactory,
-}: { workspaceFactory?: WorkspaceFactory } = {}) {
+  router,
+}: {
+  workspaceFactory?: WorkspaceFactory;
+  router: ReturnType<typeof createAppRouter>;
+}) {
   return (
     <LedgerProvider factory={workspaceFactory}>
       <AppearanceProvider>
-        <HashRouter>
-          <Routes>
-            <Route element={<AppShell />}>
-              {sections.slice(0, 4).map((section) => (
-                <Route
-                  key={section.path}
-                  path={section.path}
-                  element={
-                    <PlaceholderPage
-                      title={section.label}
-                      description={
-                        'description' in section
-                          ? section.description
-                          : undefined
-                      }
-                    />
-                  }
-                />
-              ))}
-              <Route path="settings">
-                <Route index element={<SettingsPage />} />
-                <Route path="business" element={<BusinessSettingsPage />} />
-                <Route path="documents" element={<DocumentSettingsPage />} />
-                <Route path="numbering" element={<NumberingPage />} />
-                <Route path="storage" element={<StoragePage />} />
-                <Route
-                  path="services"
-                  element={<DirectoryLayout kind="service" />}
-                >
-                  <Route index element={<DirectoryListPage />} />
-                  <Route
-                    path="new"
-                    element={<DirectoryRecordPage mode="new" />}
-                  />
-                  <Route
-                    path=":id"
-                    element={<DirectoryRecordPage mode="view" />}
-                  />
-                  <Route
-                    path=":id/edit"
-                    element={<DirectoryRecordPage mode="edit" />}
-                  />
-                </Route>
-              </Route>
-              <Route
-                path="customers"
-                element={<DirectoryLayout kind="customer" />}
-              >
-                <Route index element={<DirectoryListPage />} />
-                <Route
-                  path="new"
-                  element={<DirectoryRecordPage mode="new" />}
-                />
-                <Route
-                  path=":id"
-                  element={<DirectoryRecordPage mode="view" />}
-                />
-                <Route
-                  path=":id/edit"
-                  element={<DirectoryRecordPage mode="edit" />}
-                />
-              </Route>
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </HashRouter>
+        <RouterProvider router={router} />
       </AppearanceProvider>
     </LedgerProvider>
   );

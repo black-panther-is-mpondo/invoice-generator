@@ -1,10 +1,10 @@
 import type { Transaction } from 'dexie';
 import { z } from 'zod';
 
-import type { DirectoryQuery } from '../../application/ledger';
+import type { ServiceQuery } from '../../application/ledger';
 import { decode, failure } from './database';
 import type { LedgerDatabase } from './database';
-import { id, schemas, stores } from './schema';
+import { id, schemas, stores, supported } from './schema';
 
 const directoryIndex = '[businessId+visibility+searchName+id]';
 const nameKey = z.string().min(1).max(1179648);
@@ -58,14 +58,21 @@ export async function listDirectory<K extends 'customers' | 'services'>(
   db: LedgerDatabase,
   table: K,
   businessId: string,
-  query: DirectoryQuery,
+  query: ServiceQuery,
 ) {
   const {
     prefix: raw = '',
     visibility = 'active',
     after,
     limit = 25,
-  } = decode(page, query, 'directory page');
+    currencyCode,
+  } = decode(
+    page.extend({ currencyCode: supported.optional() }),
+    query,
+    'directory page',
+  );
+  if (currencyCode && table !== 'services')
+    failure('validation', 'directory currency');
   const prefix = normalizedName(raw);
   if (after && !after.nameKey.startsWith(prefix))
     failure('validation', 'directory cursor');
@@ -79,6 +86,11 @@ export async function listDirectory<K extends 'customers' | 'services'>(
       [...key, end ?? []],
       !after,
       false,
+    )
+    .filter(
+      (row) =>
+        !currencyCode ||
+        ('currencyCode' in row && row.currencyCode === currencyCode),
     )
     .limit(limit + 1)
     .toArray();

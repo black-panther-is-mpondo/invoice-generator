@@ -110,7 +110,7 @@ export interface DraftInput {
   customerId: string;
   currencyCode: string;
   origin: DraftOrigin;
-  lines: DraftLine[];
+  lines: (DraftLine & { id?: string })[];
   discount: Discount;
   issueDate: string;
   terms?: DraftTerms;
@@ -236,6 +236,7 @@ export interface InvoicePayload extends FrozenParties {
 }
 
 export interface ReviewedInvoiceTerms {
+  content: FrozenParties & { notes?: string };
   issueDate: string;
   dueDate: string;
   terms:
@@ -314,6 +315,47 @@ export interface InvoiceView extends RecordView, RevisionView {
   payload?: InvoicePayload;
   activeAllocationId?: string;
 }
+export type InvoiceSettlement =
+  'open' | 'overdue' | 'paid' | 'zero' | 'period_cancelled';
+export interface InvoiceListItem extends RecordView {
+  state: InvoiceState;
+  origin: DraftOrigin['kind'];
+  customerName: string;
+  identifier?: string;
+  issueDate: string;
+  dueDate?: string;
+  currency: FrozenCurrency;
+  total: string;
+  settlement?: InvoiceSettlement;
+}
+export interface InvoiceCursor extends Target {
+  issueDate: string;
+}
+export interface InvoiceQuery {
+  prefix?: string;
+  state?: InvoiceState | InvoiceSettlement;
+  currencyCode?: string;
+  from?: string;
+  through?: string;
+  order?: 'newest' | 'oldest';
+  after?: InvoiceCursor;
+  limit?: number;
+}
+export interface InvoiceDraftView {
+  generation: string;
+  input: Omit<DraftInput, 'lines'> & { lines: (DraftLine & Target)[] };
+  customer: CustomerView;
+  calculation: Omit<InvoiceCalculation, 'currency'>;
+  dueDate?: string;
+}
+export interface InvoiceDetail extends InvoiceListItem, RevisionView {
+  generation: string;
+  draft?: InvoiceDraftView;
+  payload?: InvoicePayload;
+  document?: DocumentView;
+  reason?: string;
+  effectiveDate?: string;
+}
 export interface PaymentView extends RecordView {
   kind: 'allocated' | 'standalone' | 'reversal';
   customerId: string;
@@ -343,6 +385,9 @@ export interface DirectoryQuery {
   visibility?: 'active' | 'archived';
   after?: DirectoryCursor;
   limit?: number;
+}
+export interface ServiceQuery extends DirectoryQuery {
+  currencyCode?: string;
 }
 export interface DirectoryPage<T> {
   items: readonly T[];
@@ -397,7 +442,7 @@ export interface LedgerPort {
   ): Promise<DirectoryPage<CustomerView>>;
   listServices(
     scope: Scope,
-    query?: DirectoryQuery,
+    query?: ServiceQuery,
   ): Promise<DirectoryPage<ServiceView>>;
   replaceLogo(
     input: Command & Revision & { blob: Blob; sourceName: string },
@@ -434,6 +479,15 @@ export interface LedgerPort {
     },
   ): Promise<OperationResult>;
   reviewInvoice(scope: Scope, id: string): Promise<InvoiceReview>;
+  listInvoices(
+    scope: Scope,
+    query?: InvoiceQuery,
+  ): Promise<{
+    items: readonly InvoiceListItem[];
+    next?: InvoiceCursor;
+  }>;
+  invoiceDetail(scope: Scope, id: string): Promise<InvoiceDetail>;
+  invoiceToday(scope: Scope): Promise<string>;
   reserveInvoice(input: Command & InvoiceReview): Promise<OperationResult>;
   reserveReceipt(
     input: Command & { paymentId: string },
@@ -565,3 +619,16 @@ export interface LedgerPort {
     })[]
   >;
 }
+
+export type InvoiceWorkspace = Pick<
+  LedgerPort,
+  | 'listInvoices'
+  | 'invoiceDetail'
+  | 'invoiceToday'
+  | 'saveDraft'
+  | 'duplicateDraft'
+  | 'reviewInvoice'
+  | 'voidInvoice'
+  | 'cancelInvoice'
+  | 'original'
+>;

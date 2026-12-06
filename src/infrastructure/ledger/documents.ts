@@ -39,7 +39,6 @@ import {
   receiptDocument,
 } from './graph';
 import { invoiceReviewStores, prepareInvoiceReview } from './invoice-review';
-import { parties } from './profiles';
 import { insertPeriod, periodDetails } from './recurrence';
 import { date, hash, id, invoiceReview, positive, text } from './schema';
 import type { Row } from './schema';
@@ -48,7 +47,6 @@ import { readSequence } from './sequences';
 export const invoiceStores = [
   ...invoiceReviewStores,
   'document_sequences',
-  'document_blobs',
 ] as const;
 export const receiptStores = [
   ...obligationStores,
@@ -157,7 +155,7 @@ export function documents(
           checkRevision(invoice, request.expectedRevision);
           if (!request.review) failure('validation', 'invoice review required');
           const { review, customer, rows, project, stagedProject, selection } =
-            await prepareInvoiceReview(db, invoice, cx.settings);
+            await prepareInvoiceReview(db, invoice, cx);
           if (canonicalJson(review) !== canonicalJson(request.review))
             failure('stale_review');
 
@@ -249,7 +247,7 @@ export function documents(
             });
           }
           const payload: NonNullable<Row<'invoices'>['payload']> = {
-            ...(await parties(db, cx, customer)),
+            ...review.content,
             version: 1,
             renderer: renderProfile,
             identifier: document.identifier!,
@@ -258,7 +256,6 @@ export function documents(
             currency,
             ...totals,
             lines: [...lines],
-            notes: invoice.notes ?? cx.settings.notes,
             termsLine,
             stage,
             period,

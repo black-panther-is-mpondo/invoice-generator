@@ -39,11 +39,11 @@ Use a collapsible desktop side rail and a labelled drawer on mobile in the same 
 
 ## Business workspace
 
-Settings has a compact landing page and hash-linkable screens for Business profile, Document preferences, Numbering, Services and Local storage. Banking is part of the business-profile save. Logo changes have their own action. Services are reachable within Settings. The header keeps the active primary section selected on nested routes. The four financial sections retain setup guidance while their workflows are under development.
+Settings has a compact landing page and hash-linkable screens for Business profile, Document preferences, Numbering, Services and Local storage. Banking is part of the business-profile save. Logo changes have their own action. Services are reachable within Settings. The header keeps the active primary section selected on nested routes. Invoices uses the same setup guidance before a business is configured.
 
 Customer and service tables move contact information or exact prices underneath the name on narrow screens. Detail links retain opaque IDs in the hash. List filters stay in memory while navigating within the corresponding directory. Each filter or ledger revision starts a new page sequence. Detail and edit views show archive state. Archive and floor increases use keyboard-accessible confirmation dialogs with initial focus on Cancel. Profile and preference forms keep dirty values when a newer version arrives. The user can choose to discard the draft and load the latest saved record.
 
-Dirty forms ask for confirmation through the browser's built-in unload prompt when supported. In-app hash navigation can leave a draft behind. The app neither persists those drafts outside IndexedDB nor promises to intercept hash or browser history navigation. The current logo preview uses revocable object URLs. No profile fields, search text or file names go into route parameters or analytics.
+Dirty settings and directory forms ask for confirmation through the browser's built-in unload prompt when supported. The invoice editor also protects in-app links and router-managed history with a Stay or Discard confirmation. Mobile Edit and Preview keep the same form mounted, and the preview stays monochrome in both themes. Logo previews use revocable object URLs. Routes carry opaque IDs and filters stay in memory. [Invoice workflows and navigation limits](invoice-management.md)
 
 ## Critical journeys
 

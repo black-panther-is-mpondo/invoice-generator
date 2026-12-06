@@ -29,6 +29,70 @@ async function open(page: Page) {
   await page.waitForFunction(() => Boolean(window.ledgerFixture));
 }
 
+test('finds a selective match after scanning a thousand invoices in the real V2 ledger', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await open(page);
+  const observation = await page.evaluate(() =>
+    window.ledgerFixture.listSample(),
+  );
+  expect(observation).toMatchObject({
+    firstCount: 25,
+    next: true,
+    filteredCount: 1,
+  });
+  console.log(
+    `Fictional 1,000-invoice query timings: first page ${Math.round(observation.firstMs)} ms, selective search ${Math.round(observation.filteredMs)} ms`,
+  );
+});
+
+test('recovers a renderer failure through real IndexedDB, then reconciles concurrent finalisation and lost responses', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([open(page), open(other)]);
+  const pending = await page.evaluate(async () => {
+    const o = window.ledgerFixture;
+    const customer = await o.customer();
+    const draft = await o.draft(customer.id);
+    return o.issue(draft.id, 'render', 'Fictional failing renderer');
+  });
+  expect(pending).toMatchObject({
+    state: 'pending_pdf',
+    identifier: 'inv_2026_001_browser_fixture_client',
+  });
+  expect(pending.bytes).toBeUndefined();
+  expect(
+    await other.evaluate(
+      (id) =>
+        window.ledgerFixture.recover(id, 'quota', 'Fictional quota fixture'),
+      pending.id,
+    ),
+  ).toMatchObject({ state: 'pending_pdf', identifier: pending.identifier });
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.ledgerFixture));
+  const [first, second] = await Promise.all([
+    page.evaluate(
+      (id) =>
+        window.ledgerFixture.recover(id, 'lost', 'Fictional first process'),
+      pending.id,
+    ),
+    other.evaluate(
+      (id) =>
+        window.ledgerFixture.recover(id, 'normal', 'Fictional second process'),
+      pending.id,
+    ),
+  ]);
+  expect(first.state).toBe('issued');
+  expect(first.bytes).toBe(second.bytes);
+  expect(first.bytes).toMatch(/inv_2026_001_browser_fixture_client\n10.00/);
+  expect(
+    await other.evaluate(() => window.ledgerFixture.sequence()),
+  ).toMatchObject({ next: 2 });
+});
+
 test('allocates numbers across tabs, rolls back a real abort and reopens original bytes after reload', async ({
   page,
   context,

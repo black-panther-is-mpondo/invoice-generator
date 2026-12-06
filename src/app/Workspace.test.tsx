@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { App } from '@/app/App';
+import { App, createAppRouter } from '@/app/App';
 import { LedgerError } from '@/application/ledger';
 import { workspaceCommand } from '@/application/workspace';
 import { testWorkspace } from './workspace-fixture.test-helper';
@@ -22,8 +22,15 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+const routers: ReturnType<typeof createAppRouter>[] = [];
+function testRouter() {
+  const router = createAppRouter();
+  routers.push(router);
+  return router;
+}
 afterEach(() => {
   cleanup();
+  for (const router of routers.splice(0)) router.dispose();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.theme;
@@ -38,7 +45,7 @@ function appearance() {
 it('does not bootstrap on read and retains the chosen interface preference on explicit setup', async () => {
   const { workspace } = testWorkspace();
   const bootstrap = vi.spyOn(workspace.ledger, 'bootstrap');
-  render(<App workspaceFactory={() => workspace} />);
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
   const name = await screen.findByLabelText('Business name');
   expect(bootstrap).not.toHaveBeenCalled();
   expect(await workspace.ledger.context()).toBeUndefined();
@@ -65,7 +72,7 @@ it('does not bootstrap on read and retains the chosen interface preference on ex
 
 it('keeps a dirty setup form when another tab creates the business and reports the existing one', async () => {
   const { workspace, broadcast } = testWorkspace();
-  render(<App workspaceFactory={() => workspace} />);
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
   const field = await screen.findByLabelText<HTMLInputElement>('Business name');
   fireEvent.change(field, { target: { value: 'Another Fictional Studio' } });
   await act(async () => {
@@ -95,7 +102,7 @@ it('retains exact request, stable operation ID and international form values aft
       throw new LedgerError('transaction', true);
     });
   window.history.replaceState(null, '', '/#/settings/business');
-  render(<App workspaceFactory={() => workspace} />);
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
   const phone =
     await screen.findByLabelText<HTMLInputElement>('Phone (optional)');
   fireEvent.change(phone, { target: { value: '  +81 (03) 5550 0101  ' } });
@@ -133,7 +140,7 @@ it('keeps an edited field and the previous persisted record when quota prevents 
     new LedgerError('quota', true),
   );
   window.history.replaceState(null, '', '/#/settings/business');
-  render(<App workspaceFactory={() => workspace} />);
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
   const name = await screen.findByLabelText<HTMLInputElement>('Business name');
   fireEvent.change(name, { target: { value: 'Uncommitted Example' } });
   fireEvent.click(
@@ -166,7 +173,7 @@ it('uses saved ledger appearance with a blocked cache, and prevents overlapping 
       await wait;
       return save(request);
     });
-  render(<App workspaceFactory={() => workspace} />);
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
   await waitFor(() => expect(appearance().value).toBe('dark'));
   fireEvent.change(appearance(), { target: { value: 'light' } });
   expect(appearance().disabled).toBe(true);
@@ -203,7 +210,7 @@ it.each([
     vi.spyOn(workspace.ledger, 'open').mockRejectedValue(
       new LedgerError(code, true),
     );
-    render(<App workspaceFactory={() => workspace} />);
+    render(<App router={testRouter()} workspaceFactory={() => workspace} />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain(error);
     expect(screen.getByRole('button', { name: action })).toBeTruthy();
@@ -223,7 +230,7 @@ it('requests persistence only on user action and explains denial', async () => {
   window.history.replaceState(null, '', '/#/settings/storage');
   const { workspace } = testWorkspace();
   const persist = vi.spyOn(workspace, 'persist');
-  render(<App workspaceFactory={() => workspace} />);
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
   const request = await screen.findByRole('button', {
     name: 'Request persistent storage',
   });

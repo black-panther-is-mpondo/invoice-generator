@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { LedgerPort } from '../../application/ledger';
 import { aggregateMoney, negatePosted } from '../../domain/money';
 import { MAX_RECURRING_PERIODS } from '../../domain/recurring';
-import { scopeSchema } from './core';
 import type { LedgerOptions, Operations } from './core';
 import { decode, failure, storedDomain } from './database';
 import type { LedgerDatabase } from './database';
@@ -13,17 +12,14 @@ import {
   checkReceiptLinks,
   documents,
   findReversal,
-  readOriginal,
   receiptStores,
 } from './documents';
 import { draftOperations } from './drafts';
-import { invoiceReviewStores, prepareInvoiceReview } from './invoice-review';
+import { invoiceOperations } from './invoices';
 import {
   currencyOf,
   equal,
   invoiceDocument,
-  invoiceLines,
-  liveAllocation,
   periodObligation,
   projectContext,
 } from './graph';
@@ -72,30 +68,7 @@ export function connectLedger(ops: Operations): LedgerPort {
     ...recurringOperations(ops),
     ...documents(ops),
     ...payments(ops),
-    reviewInvoice: async (scope, id) =>
-      read(scope, invoiceReviewStores, async (businessId, { settings }) => {
-        const invoice = await owned('invoices', id, businessId);
-        const { review } = await prepareInvoiceReview(db, invoice, settings);
-        return { id: invoice.id, expectedRevision: invoice.revision, review };
-      }),
-    invoice: async (scope, id) =>
-      read(
-        scope,
-        [
-          'invoices',
-          'invoice_items',
-          'documents',
-          'payments',
-          'payment_allocations',
-        ],
-        async (businessId) => {
-          const invoice = await owned('invoices', id, businessId);
-          if (invoice.state !== 'draft') await invoiceDocument(db, invoice);
-          if (!invoice.periodId) await liveAllocation(db, invoice, 'invoice');
-          const { lines, calculation } = await invoiceLines(db, invoice);
-          return { invoice, lines, calculation };
-        },
-      ),
+    ...invoiceOperations(ops),
     payment: async (scope, id) =>
       read(scope, receiptStores, async (businessId) => {
         const payment = await owned('payments', id, businessId);
@@ -214,12 +187,6 @@ export function connectLedger(ops: Operations): LedgerPort {
         await checkDocumentOwner(db, metadata);
         return metadata;
       }),
-    original: async (scope, rawId) =>
-      readOriginal(
-        ops,
-        decode(scopeSchema, scope, 'scope').businessId,
-        decode(id, rawId, 'document'),
-      ),
     pending: async (scope, page = {}) =>
       read(scope, owners, async (businessId) => {
         const { after, limit = 50 } = decode(pageById, page, 'pending page');

@@ -12,9 +12,14 @@ import {
 } from '@/infrastructure/ledger/storage-capabilities';
 
 export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
-  const ledger = connectWorkspace(workspaceOperations({ onReloadRequired }));
+  const operations = workspaceOperations({ onReloadRequired });
+  const ledger = connectWorkspace(operations);
   return {
     ledger,
+    invoices: async () =>
+      (await import('@/infrastructure/ledger/invoices')).connectInvoices(
+        operations,
+      ),
     observe(listener) {
       const subscription = liveQuery(() => ledger.context()).subscribe({
         next: listener,

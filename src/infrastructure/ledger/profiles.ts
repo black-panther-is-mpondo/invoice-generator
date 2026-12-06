@@ -29,7 +29,7 @@ import type { Row } from './schema';
 
 export async function parties(
   db: LedgerDatabase,
-  context: Mutation,
+  context: Pick<Mutation, 'business' | 'settings'>,
   customer: Row<'customers'>,
 ) {
   const { business, settings } = context;

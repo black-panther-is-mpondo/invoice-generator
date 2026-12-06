@@ -14,6 +14,7 @@ import {
   projectContext,
 } from './graph';
 import { selectPeriod } from './recurrence';
+import { parties } from './profiles';
 import type { Row } from './schema';
 
 export const invoiceReviewStores = [
@@ -21,13 +22,15 @@ export const invoiceReviewStores = [
   'invoice_items',
   'customers',
   'services',
+  'document_blobs',
 ] as const;
 
 export async function prepareInvoiceReview(
   db: LedgerDatabase,
   invoice: Row<'invoices'>,
-  settings: Row<'settings'>,
+  context: { business: Row<'businesses'>; settings: Row<'settings'> },
 ) {
+  const { settings } = context;
   const { origin, businessId, issueDate } = invoice;
   assertInvoiceTransition(invoice.state, 'pending_pdf', {
     obligationKind: origin.kind === 'recurring' ? 'period' : 'invoice',
@@ -152,6 +155,10 @@ export async function prepareInvoiceReview(
   }));
   const { subtotal, discount, total } = calculation;
   const review: ReviewedInvoiceTerms = {
+    content: {
+      ...(await parties(db, context, customer)),
+      notes: invoice.notes ?? settings.notes,
+    },
     issueDate,
     dueDate: invoiceDueDate(issueDate, terms),
     terms,

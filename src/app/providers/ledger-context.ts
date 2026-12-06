@@ -1,10 +1,15 @@
 import { createContext, use } from 'react';
-import type { LedgerContext, WorkspaceLedger } from '@/application/ledger';
+import type {
+  InvoiceWorkspace,
+  LedgerContext,
+  WorkspaceLedger,
+} from '@/application/ledger';
 
 export type Capability<T> =
   { status: 'available'; value: T } | { status: 'unsupported' | 'unavailable' };
 export interface LocalWorkspace {
   ledger: WorkspaceLedger;
+  invoices(): Promise<InvoiceWorkspace>;
   observe(listener: () => void): () => void;
   estimate(): Promise<Capability<StorageEstimate>>;
   persisted(): Promise<Capability<boolean>>;

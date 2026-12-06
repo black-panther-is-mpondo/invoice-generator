@@ -181,6 +181,7 @@ const frozenStage = stageTerms.omit({ currency: true }).extend({
   depositIdentifier: text.optional(),
 });
 export const invoiceReview = z.strictObject({
+  content: parties.extend({ notes: optText }).optional(),
   issueDate: date,
   dueDate: date,
   terms: z.discriminatedUnion('kind', [

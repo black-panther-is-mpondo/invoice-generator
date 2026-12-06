@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   root: fileURLToPath(new URL('./harness', import.meta.url)),
+  cacheDir: fileURLToPath(
+    new URL('../../node_modules/.vite-ledger-browser', import.meta.url),
+  ),
   server: {
     host: '127.0.0.1',
     port: 4175,

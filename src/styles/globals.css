@@ -132,6 +132,57 @@
     @apply rounded-sm underline underline-offset-4 hover:text-muted-foreground;
   }
 
+  .invoice-editor-layout {
+    @apply grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)];
+  }
+  .invoice-filters {
+    @apply grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4;
+  }
+  .invoice-paper {
+    @apply min-w-0 rounded-lg border border-neutral-300 bg-white p-4 text-sm text-neutral-900 [overflow-wrap:anywhere] sm:p-6;
+  }
+  .invoice-total-row {
+    @apply flex flex-wrap items-baseline justify-between gap-x-3;
+  }
+  .invoice-list-table,
+  .invoice-summary-table {
+    @apply w-full table-fixed text-left tabular-nums [overflow-wrap:anywhere];
+  }
+  .invoice-list-table thead {
+    @apply bg-muted text-muted-foreground;
+  }
+  .invoice-list-table th,
+  .invoice-list-table td {
+    @apply px-3 py-3 align-top;
+  }
+  .invoice-list-table tbody tr {
+    @apply border-t border-border;
+  }
+  .invoice-list-table th:first-child {
+    @apply w-3/5 sm:w-2/5;
+  }
+  .invoice-list-table :is(th, td):nth-child(2),
+  .invoice-list-table :is(th, td):nth-child(3) {
+    @apply hidden sm:table-cell;
+  }
+  .invoice-list-table :is(th, td):last-child,
+  .invoice-summary-table :is(th, td):not(:first-child) {
+    @apply text-right;
+  }
+  .invoice-summary-table th:first-child {
+    @apply w-[35%];
+  }
+  .invoice-summary-table th:nth-child(2) {
+    @apply w-[13%];
+  }
+  .invoice-summary-table th,
+  .invoice-summary-table td {
+    @apply border-b border-neutral-200 px-1.5 py-2 align-top;
+  }
+  .invoice-summary-table thead {
+    @apply bg-neutral-100;
+  }
+
   .icon-button {
     @apply inline-grid size-10 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground;
   }

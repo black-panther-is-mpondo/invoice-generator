@@ -45,7 +45,7 @@ const valueSchema = z.strictObject({
   customerId: id,
   currencyCode: supported,
   origin,
-  lines: z.array(line).max(MAX_INVOICE_LINES),
+  lines: z.array(line.extend({ id: id.optional() })).max(MAX_INVOICE_LINES),
   discount,
   issueDate: date,
   terms: terms.optional(),
@@ -115,7 +115,6 @@ export function draftOperations(
             checkRevision(before, request.record.expectedRevision);
             if (before.state !== 'draft')
               failure('invalid_state', 'numbered invoice');
-            await invoiceLines(db, before);
           }
           const result = await writeDraft(request.value, cx, before);
           return { subject: 'invoice', result: { id: result } };
@@ -259,6 +258,18 @@ export function draftOperations(
         failure('invalid_state', 'service availability or currency');
     }
     const identity = before ? edited(before, cx.timestamp) : created(cx);
+    const existing = new Map(
+      before
+        ? (await invoiceLines(db, before)).rows.map((row) => [row.id, row])
+        : [],
+    );
+    const retained = new Set<string>();
+    for (const item of value.lines) {
+      if (!item.id) continue;
+      if (!existing.has(item.id) || retained.has(item.id))
+        failure('validation', 'invoice line identity');
+      retained.add(item.id);
+    }
     await db.put('invoices', {
       id: identity.id,
       v: 1,
@@ -291,18 +302,18 @@ export function draftOperations(
           true,
         )
         .delete();
-    for (const [position, item] of value.lines.entries()) {
+    for (const [position, { id, ...item }] of value.lines.entries()) {
       const calculated = calculation.lines[position]!;
       await db.add('invoice_items', {
         ...item,
         quantity: calculated.quantity,
         unitRate: calculated.unitRate,
-        id: cx.newId(),
+        id: id ?? cx.newId(),
         v: 1,
         businessId,
         invoiceId: identity.id,
         position,
-        createdAt: cx.timestamp,
+        createdAt: (id && existing.get(id)?.createdAt) || cx.timestamp,
         updatedAt: cx.timestamp,
       });
     }

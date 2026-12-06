@@ -13,6 +13,10 @@ export function ledgerMessage(error: unknown): string {
   if (error instanceof LedgerError) {
     switch (error.code) {
       case 'validation':
+        if (error.detail === 'duplicate invoice bounds')
+          return 'This invoice cannot be copied into an editable draft with its saved currency or line values.';
+        if (error.detail === 'invoice cancellation date')
+          return 'The effective date must be on or after the issue date and no later than business today.';
         return error.detail === 'unreadable logo image'
           ? 'This image could not be decoded. Choose another PNG, JPEG or WebP.'
           : error.detail?.startsWith('logo') || error.detail === 'binary length'
@@ -20,6 +24,8 @@ export function ledgerMessage(error: unknown): string {
             : 'Check the submitted values and try again.';
       case 'stale_revision':
         return 'A newer version was saved. Review the latest version before trying again.';
+      case 'stale_review':
+        return 'Invoice details changed. Open a fresh review before confirming.';
       case 'stale_generation':
         return 'The local ledger changed. Review the latest records before trying again.';
       case 'conflict':
@@ -29,6 +35,12 @@ export function ledgerMessage(error: unknown): string {
       case 'scope_mismatch':
         return 'This record is unavailable in the current business.';
       case 'invalid_state':
+        if (error.detail === 'archived customer')
+          return 'This customer is archived. Choose an active customer to save or duplicate the draft.';
+        if (error.detail === 'service availability or currency')
+          return 'A linked service is archived or in another currency. Detach it or choose a compatible service.';
+        if (error.detail === 'settlement_conflict')
+          return 'Reverse the recorded payment before cancelling this invoice.';
         return 'This action is unavailable for the current record.';
       case 'sequence_exhausted':
         return 'This numbering sequence is exhausted.';

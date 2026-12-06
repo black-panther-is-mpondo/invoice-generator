@@ -13,6 +13,7 @@ export function testWorkspace() {
   const listeners = new Set<() => void>();
   const workspace: LocalWorkspace = {
     ledger,
+    invoices: async () => ledger,
     observe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -23,6 +24,7 @@ export function testWorkspace() {
   };
   return {
     workspace,
+    ledger,
     broadcast: () => listeners.forEach((listener) => listener()),
   };
 }
@@ -35,6 +37,7 @@ export function emptyShellWorkspace(): LocalWorkspace {
   } as LedgerPort;
   return {
     ledger,
+    invoices: async () => ledger,
     observe: () => () => {},
     estimate: async () => ({ status: 'unsupported' }),
     persisted: async () => ({ status: 'unsupported' }),

@@ -11,6 +11,8 @@ import {
   connectLedger,
   createLedger,
 } from '../../../src/infrastructure/ledger';
+import { invoiceIssuance } from '../../../src/application/invoice-issuance';
+import { LedgerError } from '../../../src/application/ledger';
 
 const name = 'invoice-generator-browser-test';
 const options = { name, clock: () => new Date('2026-06-12T12:00:00.000Z') };
@@ -30,6 +32,60 @@ const blob = () =>
   new Blob(['%PDF-1.7\nA fictional Chromium fixture'], {
     type: 'application/pdf',
   });
+const activeIssuance = (
+  mode: 'render' | 'quota' | 'lost' | 'normal',
+  label: string,
+) =>
+  invoiceIssuance(
+    {
+      ...port,
+      async finalise(input) {
+        const reject = () => {
+          throw new DOMException(
+            'Fictional browser quota',
+            'QuotaExceededError',
+          );
+        };
+        const hooks = db.rows('document_blobs').hook('creating');
+        if (mode === 'quota') hooks.subscribe(reject);
+        try {
+          const original = await port.finalise(input);
+          if (mode === 'lost') throw new LedgerError('transaction', true);
+          return original;
+        } finally {
+          if (mode === 'quota') hooks.unsubscribe(reject);
+        }
+      },
+    },
+    {
+      async render(payload) {
+        if (mode === 'render') throw new Error('Fictional render failure');
+        return {
+          payloadVersion: 1,
+          blob: new Blob(
+            [`%PDF-1.7\n${label}\n${payload.identifier}\n${payload.total}`],
+            { type: 'application/pdf' },
+          ),
+        };
+      },
+    },
+  );
+async function delivery(
+  result: Awaited<
+    ReturnType<ReturnType<typeof invoiceIssuance>['retryPending']>
+  >,
+) {
+  return {
+    state: result.state,
+    id:
+      result.state === 'reservation_unverified' ? result.id : result.invoice.id,
+    identifier:
+      result.state === 'reservation_unverified'
+        ? undefined
+        : result.invoice.identifier,
+    bytes: 'original' in result ? await result.original.blob.text() : undefined,
+  };
+}
 const upgrades = [
   {
     version: 2,
@@ -43,6 +99,92 @@ const upgrades = [
 export const fixture = {
   command,
   context: () => port.context(),
+  async listSample() {
+    const ledger = createLedger({ ...options, name: name + '-sample' });
+    await ledger.open();
+    try {
+      const identity = await ledger.bootstrap({
+        profile: { name: 'Fictional Sample Studio', timezone: 'UTC' },
+      });
+      const sampleScope = { businessId: identity.business.id };
+      const sampleCommand = () => ({
+        ...sampleScope,
+        generation: identity.settings.generation,
+        operationId: crypto.randomUUID(),
+      });
+      const sample = await ledger.saveCustomer({
+        ...sampleCommand(),
+        value: { name: 'Fictional indexed customer' },
+      });
+      const rare = await ledger.saveCustomer({
+        ...sampleCommand(),
+        value: { name: 'Fictional selective match' },
+      });
+      const create = (customerId: string, issueDate: string) =>
+        ledger.saveDraft({
+          ...sampleCommand(),
+          value: {
+            customerId,
+            issueDate,
+            currencyCode: 'ZAR',
+            origin: { kind: 'standard' },
+            lines: [
+              {
+                description: 'Fictional sample line',
+                quantity: '1',
+                unitRate: '19.035',
+              },
+            ],
+            discount: { kind: 'none' },
+          },
+        });
+      await create(rare.id, '2026-01-01');
+      for (let offset = 0; offset < 999; offset += 50) {
+        await Promise.all(
+          Array.from({ length: Math.min(50, 999 - offset) }, (_, index) => {
+            const day = String(((offset + index) % 28) + 1).padStart(2, '0');
+            return create(sample.id, `2026-06-${day}`);
+          }),
+        );
+      }
+      const started = performance.now();
+      const first = await ledger.listInvoices(sampleScope);
+      const firstMs = performance.now() - started;
+      const filteredAt = performance.now();
+      const filtered = await ledger.listInvoices(sampleScope, {
+        prefix: 'fictional selective',
+      });
+      return {
+        firstMs,
+        filteredMs: performance.now() - filteredAt,
+        firstCount: first.items.length,
+        next: Boolean(first.next),
+        filteredCount: filtered.items.length,
+      };
+    } finally {
+      ledger.close();
+    }
+  },
+  issue: async (
+    id: string,
+    mode: 'render' | 'quota' | 'lost' | 'normal',
+    label: string,
+  ) =>
+    delivery(
+      await activeIssuance(mode, label).issue(
+        {
+          ...command(),
+          ...(await port.reviewInvoice(scope, id)),
+          confirmed: true,
+        },
+        command().operationId,
+      ),
+    ),
+  recover: async (
+    id: string,
+    mode: 'render' | 'quota' | 'lost' | 'normal',
+    label: string,
+  ) => delivery(await activeIssuance(mode, label).retryPending(command(), id)),
   customer: () =>
     port.saveCustomer({
       ...command(),

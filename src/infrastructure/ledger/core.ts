@@ -127,6 +127,10 @@ export class Operations {
     return decode(instant, time.toISOString(), 'clock');
   }
 
+  today(timeZone: string) {
+    return businessDate(this.timestamp(), timeZone);
+  }
+
   async active(): Promise<Row<'businesses'> | undefined> {
     const row = await this.db
       .rows('businesses')
