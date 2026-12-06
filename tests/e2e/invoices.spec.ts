@@ -119,10 +119,10 @@ test('creates, reviews, reopens, duplicates and filters invoice drafts at the pr
     page.getByRole('button', { name: 'Edit', exact: true, pressed: true }),
   ).toBeVisible();
   await capture(page, '04-mobile-edit');
-  await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Preview', exact: true }),
-  ).toBeFocused();
+  const preview = page.getByRole('button', { name: 'Preview', exact: true });
+  await preview.focus();
+  await page.keyboard.press('Enter');
+  await expect(preview).toBeFocused();
   await expect(summary.getByText('Archive production support')).toBeVisible();
   await noOverflow(page);
   await capture(page, '05-mobile-preview');

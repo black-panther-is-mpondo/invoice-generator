@@ -143,16 +143,18 @@ test('sets up an empty ledger, edits settings, manages logo originals and raises
   ).toBeFocused();
   for (const url of [originalUrl, replacementUrl]) {
     expect(url).toMatch(/^blob:/);
-    expect(
-      await page.evaluate(async (src) => {
-        const check = new Image();
-        check.src = src!;
-        return check.decode().then(
-          () => false,
-          () => true,
-        );
-      }, url),
-    ).toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async (src) =>
+            fetch(src!, { cache: 'no-store' }).then(
+              () => false,
+              () => true,
+            ),
+          url,
+        ),
+      )
+      .toBe(true);
   }
 
   await page.goto('./#/settings/documents');

@@ -238,26 +238,36 @@ export function connectReporting(ops: Operations): ReportingLedger {
             .offset(invoiceOffset)
             .limit(64)
             .toArray();
-          for (const raw of batch) {
-            const row = db.owned('invoices', raw, businessId);
-            if (!matches(row)) continue;
-            const invoiced =
-              inRange(row.issueDate) && issuedAtCutoff(row, through);
-            const owes =
-              row.origin.kind !== 'recurring' && issuedAtCutoff(row, cutoff);
-            if (!invoiced && !owes) continue;
-            const currency = currencyOf(row);
-            const doc = await invoiceDocument(db, row);
+          // Overlap independent IndexedDB reads within the bounded page.
+          // Validate each obligation and accumulate in the original index order.
+          const validated = await Promise.all(
+            batch.map(async (raw) => {
+              const row = db.owned('invoices', raw, businessId);
+              if (!matches(row)) return;
+              const invoiced =
+                inRange(row.issueDate) && issuedAtCutoff(row, through);
+              const owes =
+                row.origin.kind !== 'recurring' && issuedAtCutoff(row, cutoff);
+              if (!invoiced && !owes) return;
+              const currency = currencyOf(row);
+              const doc = await invoiceDocument(db, row);
+              if (!owes) return { row, invoiced, currency, doc };
+              const obligation = await invoiceObligation(db, row);
+              const paid = await settlement(row, 'invoice');
+              const balance = balanceAtCutoff(
+                obligation,
+                cutoff,
+                paid.atCutoff,
+                row.effectiveDate,
+              );
+              return { row, invoiced, currency, doc, balance };
+            }),
+          );
+          for (const result of validated) {
+            if (!result) continue;
+            const { row, invoiced, currency, doc, balance } = result;
             if (invoiced) totals.add('invoiced', currency, row.total);
-            if (!owes) continue;
-            const obligation = await invoiceObligation(db, row);
-            const paid = await settlement(row, 'invoice');
-            const balance = balanceAtCutoff(
-              obligation,
-              cutoff,
-              paid.atCutoff,
-              row.effectiveDate,
-            );
+            if (!balance) continue;
             totals.add('outstanding', currency, balance.outstanding);
             totals.add('overdue', currency, balance.overdue);
             if (balance.overdue !== aggregateMoney(currency, []).amount)

@@ -6,6 +6,7 @@ const previewUrl = `http://127.0.0.1:${previewPort}${previewBase}`;
 
 export default defineConfig({
   testDir: './tests/e2e',
+  outputDir: 'test-results/chromium',
   use: { baseURL: previewUrl },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
