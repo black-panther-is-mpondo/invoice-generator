@@ -1,0 +1,148 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import type {} from './harness/main';
+
+async function open(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(window.ledgerFixture));
+}
+
+test('allocates numbers across tabs, rolls back a real abort and reopens original bytes after reload', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([open(page), open(other)]);
+  const customer = await page.evaluate(() => window.ledgerFixture.customer());
+  const [first, second] = await Promise.all([
+    page.evaluate((id) => window.ledgerFixture.draft(id), customer.id),
+    other.evaluate((id) => window.ledgerFixture.draft(id), customer.id),
+  ]);
+  await expect(
+    page.evaluate((id) => window.ledgerFixture.abortReservation(id), first.id),
+  ).rejects.toThrow('transaction');
+  const afterAbort = await other.evaluate(
+    async (id) => ({
+      sequence: await window.ledgerFixture.sequence(),
+      invoice: await window.ledgerFixture.invoice(id),
+    }),
+    first.id,
+  );
+  expect(afterAbort.sequence).toBeUndefined();
+  expect(afterAbort.invoice.invoice.state).toBe('draft');
+  const [a, b] = await Promise.all([
+    page.evaluate((id) => window.ledgerFixture.reserve(id), first.id),
+    other.evaluate((id) => window.ledgerFixture.reserve(id), second.id),
+  ]);
+  const metadata = await Promise.all(
+    [a, b].map(({ documentId }) =>
+      page.evaluate((id) => window.ledgerFixture.document(id), documentId!),
+    ),
+  );
+  expect(metadata.map((row) => row.identifier).sort()).toEqual([
+    'inv_2026_001_browser_fixture_client',
+    'inv_2026_002_browser_fixture_client',
+  ]);
+  expect(
+    await other.evaluate(() => window.ledgerFixture.sequence()),
+  ).toMatchObject({ next: 3 });
+  await expect(
+    other.evaluate((id) => window.ledgerFixture.reserve(id), first.id),
+  ).rejects.toThrow('stale_revision');
+  await page.evaluate((id) => window.ledgerFixture.finish(id), a.documentId!);
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.ledgerFixture));
+  const artifact = await page.evaluate(
+    (id) => window.ledgerFixture.original(id),
+    a.documentId!,
+  );
+  const expected = Buffer.from('%PDF-1.7\nA fictional Chromium fixture');
+  expect(artifact.bytes).toEqual([...expected]);
+  expect(artifact.metadata.sha256).toBe(
+    createHash('sha256').update(expected).digest('hex'),
+  );
+});
+
+test('serialises competing settlement and receipt reservation and rejects a late renderer after reversal', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([open(page), open(other)]);
+  const { customer, invoice } = await page.evaluate(async () => {
+    const o = window.ledgerFixture;
+    const customer = await o.customer();
+    const draft = await o.draft(customer.id);
+    const invoice = await o.reserve(draft.id);
+    await o.finish(invoice.documentId!);
+    return { customer, invoice };
+  });
+  const request = await page.evaluate(
+    ({ customer, invoice }) =>
+      window.ledgerFixture.paymentRequest(customer.id, invoice.id),
+    { customer, invoice },
+  );
+  const distinct = {
+    ...request,
+    operationId: await other.evaluate(
+      () => window.ledgerFixture.command().operationId,
+    ),
+  };
+  const transfers = await Promise.allSettled([
+    page.evaluate((request) => window.ledgerFixture.pay(request), request),
+    other.evaluate((request) => window.ledgerFixture.pay(request), distinct),
+  ]);
+  expect(
+    transfers.filter((result) => result.status === 'fulfilled'),
+  ).toHaveLength(1);
+  const actual = transfers.find((result) => result.status === 'fulfilled');
+  if (!actual) throw new Error('Missing committed transfer');
+  const paid = actual.value;
+  expect(
+    await other.evaluate((id) => window.ledgerFixture.payment(id), paid.id),
+  ).toMatchObject({ allocations: [{ amount: '10.00' }] });
+  const [a, b] = await Promise.all([
+    page.evaluate((id) => window.ledgerFixture.receipt(id), paid.id),
+    other.evaluate((id) => window.ledgerFixture.receipt(id), paid.id),
+  ]);
+  expect(a).toEqual(b);
+  await other.evaluate((id) => window.ledgerFixture.reverse(id), paid.id);
+  await expect(
+    page.evaluate((id) => window.ledgerFixture.finish(id), a.documentId!),
+  ).rejects.toThrow('stale_revision');
+  expect(
+    await page.evaluate(
+      (id) => window.ledgerFixture.document(id),
+      a.documentId!,
+    ),
+  ).toMatchObject({ state: 'void' });
+});
+
+test('reports a blocked upgrade, closes stale adapter tabs and upgrades without losing v1 data', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([open(page), open(other)]);
+  const original = await other.evaluate(() => window.ledgerFixture.context());
+  await page.evaluate(() => window.ledgerFixture.holdOldConnection());
+  await expect(
+    other.evaluate(() => window.ledgerFixture.upgrade()),
+  ).rejects.toThrow('blocked');
+  await expect(
+    page.evaluate(() => window.ledgerFixture.context()),
+  ).rejects.toThrow('reload_required');
+  await page.evaluate(() => window.ledgerFixture.releaseOldConnection());
+  expect(await other.evaluate(() => window.ledgerFixture.probeV1())).toEqual(
+    original,
+  );
+  expect(await other.evaluate(() => window.ledgerFixture.upgrade())).toEqual({
+    fixtures: 1,
+    businesses: 1,
+  });
+  await expect(
+    page.evaluate(() => window.ledgerFixture.probeV1()),
+  ).rejects.toThrow('reload_required');
+  expect(original?.settings.ledgerRevision).toBe(1);
+});

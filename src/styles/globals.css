@@ -1,5 +1,7 @@
 @import 'tailwindcss' source('../');
 @source not '../domain';
+@source not '../application';
+@source not '../infrastructure';
 
 @font-face {
   font-family: 'Inter Variable';

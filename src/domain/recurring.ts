@@ -455,6 +455,14 @@ function project(
 ): ProjectedPeriod | null {
   const start = boundary(schedule, index);
   if (stateOn(schedule, start) !== 'active') return null;
+  return periodDefinition(schedule, index, start);
+}
+
+function periodDefinition(
+  schedule: RecurringSchedule,
+  index: number,
+  start: CivilDate,
+): ProjectedPeriod {
   const endExclusive = boundary(schedule, index + 1);
   const endInclusive = addDays(endExclusive, -1);
   const price = schedule.prices[effectiveIndex(schedule.prices, start)]!;
@@ -475,6 +483,18 @@ function project(
   });
 }
 
+/** Calendar and price definition for a previously materialised period, including paused starts. */
+export function materialisedPeriodDefinition(
+  schedule: RecurringSchedule,
+  index: number,
+): ProjectedPeriod | null {
+  requireValidatedSchedule(schedule);
+  requireInteger(index, 0, MAX_RECURRING_PERIODS, 'invalid_schedule', 'index');
+  return index <= lastEligibleIndex(schedule)
+    ? periodDefinition(schedule, index, boundary(schedule, index))
+    : null;
+}
+
 /** Select a specific grid index, including an explicitly requested future period. */
 export function recurringPeriod(
   schedule: RecurringSchedule,
@@ -491,11 +511,38 @@ export function recurringPage(
   fromIndex = 0,
   limit = MAX_PERIODS_PER_PAGE,
 ): Readonly<{ periods: readonly ProjectedPeriod[]; nextIndex: number | null }> {
-  requireValidatedSchedule(schedule);
   requireInteger(
     fromIndex,
     0,
     MAX_RECURRING_PERIODS,
+    'invalid_schedule',
+    'fromIndex',
+  );
+  const { periods, nextIndex } = recurringBatch(
+    schedule,
+    cutoff,
+    fromIndex,
+    limit,
+  );
+  return Object.freeze({ periods, nextIndex });
+}
+
+/** Track every inspected grid position, including paused gaps and the final page. */
+export function recurringBatch(
+  schedule: RecurringSchedule,
+  cutoff: string,
+  fromIndex = 0,
+  limit = MAX_PERIODS_PER_PAGE,
+): Readonly<{
+  periods: readonly ProjectedPeriod[];
+  nextIndex: number | null;
+  cursor: number;
+}> {
+  requireValidatedSchedule(schedule);
+  requireInteger(
+    fromIndex,
+    0,
+    MAX_RECURRING_PERIODS + 1,
     'invalid_schedule',
     'fromIndex',
   );
@@ -514,5 +561,6 @@ export function recurringPage(
   return Object.freeze({
     periods: Object.freeze(periods),
     nextIndex: end <= lastIndex ? end : null,
+    cursor: Math.max(fromIndex, end),
   });
 }

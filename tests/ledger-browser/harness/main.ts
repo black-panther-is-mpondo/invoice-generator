@@ -1,0 +1,165 @@
+import Dexie from 'dexie';
+import type { Transaction } from 'dexie';
+import type { Command, ConfirmPayment } from '../../../src/application/ledger';
+import { Operations } from '../../../src/infrastructure/ledger/core';
+import { LedgerDatabase } from '../../../src/infrastructure/ledger/database';
+import { connectLedger } from '../../../src/infrastructure/ledger';
+
+const name = 'invoice-generator-browser-test';
+const options = { name, clock: () => new Date('2026-06-12T12:00:00.000Z') };
+const db = new LedgerDatabase(options);
+const port = connectLedger(new Operations(options, db));
+await port.open();
+const initial = await port.bootstrap({
+  profile: { name: 'Browser Fixture Studio', timezone: 'UTC' },
+});
+const scope = { businessId: initial.business.id };
+const command = (): Command => ({
+  ...scope,
+  generation: initial.settings.generation,
+  operationId: crypto.randomUUID(),
+});
+const blob = () =>
+  new Blob(['%PDF-1.7\nA fictional Chromium fixture'], {
+    type: 'application/pdf',
+  });
+const upgrades = [
+  {
+    version: 2,
+    stores: { fixture: 'id' },
+    upgrade: async (transaction: Transaction) => {
+      await transaction.table('fixture').add({ id: 'upgrade-committed' });
+    },
+  },
+];
+
+export const fixture = {
+  command,
+  context: () => port.context(),
+  customer: () =>
+    port.saveCustomer({
+      ...command(),
+      value: { name: 'Browser Fixture Client' },
+    }),
+  draft: (customerId: string) =>
+    port.saveDraft({
+      ...command(),
+      value: {
+        customerId,
+        currencyCode: 'ZAR',
+        origin: { kind: 'standard' },
+        issueDate: '2026-06-12',
+        lines: [
+          { description: 'Fictional work', quantity: '1', unitRate: '10' },
+        ],
+        discount: { kind: 'none' },
+      },
+    }),
+  reserve: (id: string, key = command()) =>
+    port.reserveInvoice({ ...key, id, expectedRevision: 0 }),
+  finish: (id: string) =>
+    port.finalise({
+      ...command(),
+      id,
+      expectedRevision: 0,
+      blob: blob(),
+      payloadVersion: 1,
+    }),
+  void: (id: string) =>
+    port.voidInvoice({
+      ...command(),
+      id,
+      expectedRevision: 1,
+      reason: 'Browser fixture abandoned',
+    }),
+  document: (id: string) => port.document(scope, id),
+  sequence: () => port.sequence(scope, 'invoice', 2026),
+  invoice: (id: string) => port.invoice(scope, id),
+  original: async (id: string) => {
+    const { metadata, blob } = await port.original(scope, id);
+    return { metadata, bytes: [...new Uint8Array(await blob.arrayBuffer())] };
+  },
+  paymentRequest: (customerId: string, invoiceId: string): ConfirmPayment => ({
+    ...command(),
+    customerId,
+    currencyCode: 'ZAR',
+    receivedDate: '2026-06-12',
+    method: 'Transfer',
+    confirmed: true,
+    amount: '10',
+    allocation: {
+      kind: 'allocated',
+      targets: [
+        { kind: 'invoice', invoiceId, amount: '10.00', expectedRevision: 2 },
+      ],
+    },
+  }),
+  pay: (request: ConfirmPayment) => port.confirmPayment(request),
+  payment: (id: string) => port.payment(scope, id),
+  receipt: (paymentId: string, key = command()) =>
+    port.reserveReceipt({ ...key, paymentId }),
+  reverse: (paymentId: string) =>
+    port.reversePayment({
+      ...command(),
+      paymentId,
+      today: '2026-06-12',
+      effectiveDate: '2026-06-12',
+      reason: 'Browser fixture correction',
+    }),
+  abortReservation: async (id: string) => {
+    const abort = () => {
+      Dexie.currentTransaction?.abort();
+    };
+    const hook = db.rows('documents').hook('creating');
+    hook.subscribe(abort);
+    try {
+      await port.reserveInvoice({ ...command(), id, expectedRevision: 0 });
+    } finally {
+      hook.unsubscribe(abort);
+    }
+  },
+  holdOldConnection: () =>
+    new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(name, 10);
+      request.onsuccess = () => {
+        window.addEventListener(
+          'fixture-close-old',
+          () => request.result.close(),
+          { once: true },
+        );
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    }),
+  releaseOldConnection: () =>
+    window.dispatchEvent(new Event('fixture-close-old')),
+  probeV1: async () => {
+    const current = new LedgerDatabase(options);
+    const ledger = connectLedger(new Operations(options, current));
+    try {
+      await ledger.open();
+      return await ledger.context();
+    } finally {
+      ledger.close();
+    }
+  },
+  upgrade: async () => {
+    const newer = new LedgerDatabase(options, upgrades);
+    try {
+      await newer.connect();
+      return {
+        fixtures: await newer.table('fixture').count(),
+        businesses: await newer.rows('businesses').count(),
+      };
+    } finally {
+      newer.close();
+    }
+  },
+};
+
+declare global {
+  interface Window {
+    ledgerFixture: typeof fixture;
+  }
+}
+window.ledgerFixture = fixture;

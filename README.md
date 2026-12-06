@@ -6,7 +6,7 @@ Implementation 03 provides the application shell and six sections in this order:
 
 Choose Light, Dark or System in the header or in Settings. System follows the device appearance and is the default. The browser saves the appearance and desktop sidebar preferences for the current origin. The section pages provide the structure for future financial workflows.
 
-Implementation 04 adds the financial domain engine for exact amounts, schedules, settlement and document rules. The next milestone connects these rules to local database transactions. See the [financial domain guide](docs/financial-domain.md).
+Implementation 04 adds the financial domain engine for exact amounts, schedules, settlement and document rules. Implementation 05 adds the transactional IndexedDB ledger and original document storage. User-facing financial features start in later milestones. See the [financial domain guide](docs/financial-domain.md) and [local database guide](docs/local-database.md).
 
 ## Local development
 
@@ -31,6 +31,9 @@ Open [the development app](http://127.0.0.1:5173/). The server binds to loopback
 | `npm run test` | Run Vitest once. |
 | `npm run test:domain` | Run the Node-only financial domain suite. |
 | `npm run test:domain:coverage` | Measure coverage across the financial domain source. |
+| `npm run test:ledger` | Run the isolated local adapter suite against fake IndexedDB. |
+| `npm run test:ledger:coverage` | Measure coverage across local ledger application and infrastructure source. |
+| `npm run test:ledger:browser` | Exercise real IndexedDB across Chromium tabs at a test-only origin. |
 | `npm run test:watch` | Run Vitest in watch mode. |
 | `npm run test:e2e` | Build and run the Chromium suite against an isolated production preview. |
 | `npm run check` | Check formatting, lint, run Vitest, check types and build. |
@@ -57,6 +60,7 @@ npm run test:e2e
 | [Architecture](docs/architecture.md) | Layer boundaries, technology choices, local persistence and future Supabase migration |
 | [Legacy audit](docs/legacy-audit.md) | Evidence from the archived implementation and test suite |
 | [Database design](docs/database-design.md) | Records, relationships, storage, transactions and backups |
+| [Local database guide](docs/local-database.md) | Implemented schema, transactions, recovery and verification |
 | [Financial rules](docs/financial-rules.md) | Calculation, numbering, staged and recurring obligations, payments and document lifecycle |
 | [Financial domain guide](docs/financial-domain.md) | Domain APIs, currency provenance, amount bounds, civil dates and transaction handoff |
 | [Design system](docs/design-system.md) | Navigation, screens, interactions and accessibility |
@@ -65,6 +69,7 @@ npm run test:e2e
 | [Implementation roadmap](docs/implementation-roadmap.md) | Milestones, acceptance gates and open decisions |
 | [Implementation 03 specification](docs/implementations/03-design-system-and-application-shell.md) | Shell requirements and verification |
 | [Implementation 04 specification](docs/implementations/04-financial-domain-engine.md) | Financial domain requirements and verification |
+| [Implementation 05 specification](docs/implementations/05-local-database.md) | Local ledger requirements and acceptance |
 | [Architectural decisions](docs/decisions/README.md) | Durable architecture and document lifecycle decisions |
 
 ## Legacy reference and privacy

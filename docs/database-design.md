@@ -2,6 +2,8 @@
 
 The ledger is business-scoped. One active business is selectable in Version 1.0. A business has many customers, services, projects, plans, documents and transactions, and one settings row. A customer has many projects, plans, invoices and payments. A project owns the deposit and final stage histories. A plan owns many periods. An invoice has ordered lines and may represent one project stage or one recurring period. A payment has zero or more allocations and at most one receipt. Each allocation refers to one obligation, either a non-recurring invoice or a recurring period.
 
+The [local database guide](local-database.md) records the V1 physical schema, transaction scopes and recovery procedures.
+
 ## Record types and logical schema
 
 Every table has an immutable UUID primary key. Every row other than the business row also requires `business_id UUID`. Foreign keys below are UUIDs unless noted. Transactions check all relationships belong to the same business and the same customer/currency where relevant. Required fields are listed first. Fields in the optional column are nullable or conditional as specified. Creation and update instants are UTC. For editable records, use an integer `revision` and timestamps to detect stale updates. Store civil dates as `YYYY-MM-DD`. Monetary fields use the decimal and currency conventions in [financial rules](financial-rules.md). States are closed enums. Index notation `(a, b)` denotes a compound key.
