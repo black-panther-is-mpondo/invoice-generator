@@ -51,6 +51,7 @@ describe('reference PDF layout with injected measurements', () => {
     expect(pages[0]).toContainEqual(expect.objectContaining({ kind: 'text', text: 'Website development', y: 384 }));
     expect(pages[0]).toContainEqual(expect.objectContaining({ kind: 'box', y: 498, h: 60 }));
     expect(pages[0]).toContainEqual(expect.objectContaining({ kind: 'box', y: 582.89 }));
+    expect(pages[0]).toContainEqual(expect.objectContaining({ kind: 'text', text: 'Pay by the due date shown.', y: expect.closeTo(764.9, 2) }));
     expect(textOf(pages)).not.toContain('DESIGN PREVIEW');
     assertBounds(pages);
   });

@@ -92,7 +92,7 @@ export function wrapText(
     throw new PdfLayoutError('Invalid text width.');
   const fits = (line: string) => checkedWidth(measure, line, type) <= width + 0.001;
   const result: string[] = [];
-  for (const paragraph of text.replace(/\r\n?/g, '\n').split('\n')) {
+  for (const paragraph of text.normalize('NFC').replace(/\r\n?/g, '\n').split('\n')) {
     const words = paragraph.trim().split(/\s+/u).filter(Boolean);
     let line = '';
     for (const word of words) {
@@ -233,17 +233,20 @@ class Layout {
       this.text('DESIGN PREVIEW / NOT ISSUED', RIGHT, 62, style(7.7, 'bold', palette.muted), true);
   }
 
-  ensure(height: number) {
-    if (this.y + height > BOTTOM) this.page();
+  ensure(height: number, onPage?: () => void) {
+    if (this.y + height > BOTTOM) {
+      this.page();
+      onPage?.();
+    }
     if (this.y + height > BOTTOM)
       throw new PdfLayoutError('Document section exceeds the available page.');
   }
 
-  paragraph(text: string, type = body, x = LEFT, width = WIDTH, gap = 8) {
+  paragraph(text: string, type = body, x = LEFT, width = WIDTH, gap = 8, onPage?: () => void) {
     if (!text) return;
     const leading = Math.max(13, type.size * 1.4);
     for (const line of this.wrap(text, width, type)) {
-      this.ensure(leading + 2);
+      this.ensure(leading + 2, onPage);
       this.text(line, x, this.y + type.size, type);
       this.y += leading;
     }
@@ -328,8 +331,8 @@ class Layout {
     }
   }
 
-  section(title: string, trailing?: string) {
-    this.ensure(38);
+  section(title: string, trailing?: string, following = 75) {
+    this.ensure(45 + following);
     this.text(title, LEFT, this.y + 19, headline);
     if (trailing) this.text(trailing, RIGHT, this.y + 19, label, true);
     this.rule(this.y + 32, 1.1, palette.ink);
@@ -352,10 +355,16 @@ class Layout {
       { text: amount, right: 535.28, width: 92.28, type: style(9.2, 'semibold') },
     ];
     if (numbers.some((number) => this.width(number.text, number.type) > number.width)) {
-      this.ensure(40);
-      this.paragraph('Line ' + index + ': ' + text, description, 60, WIDTH - 24);
+      const continued = () => {
+        this.tableHeader();
+        this.text('Line ' + index + ' (continued)', 60, this.y + 15, label);
+        this.y += 24;
+      };
+      this.ensure(40, () => this.tableHeader());
+      this.paragraph('Line ' + index + ': ' + text, description, 60, WIDTH - 24, 8, continued);
       for (const [i, name] of ['Quantity', 'Rate', 'Amount'].entries())
-        this.paragraph(name + ': ' + numbers[i]!.text, numeric, 60, WIDTH - 24, 2);
+        this.paragraph(name + ': ' + numbers[i]!.text, numeric, 60, WIDTH - 24, 2, continued);
+      this.ensure(10, continued);
       this.rule(this.y);
       this.y += 9;
       return;
@@ -435,7 +444,7 @@ class Layout {
     const fits = (!heading || !reference || this.width(heading, headline) + this.width(reference, refType) + 12 <= inner)
       && rows.every((row, i) => row.every((field, j) => this.width(field.label, label) <= widths[i]![j]!));
     // Keep the original 138-point invoice panel when its two rows fit.
-    if (fits && h <= 500) {
+    if (fits && h <= 500 && (heading || this.y + h <= BOTTOM)) {
       this.ensure(h);
       this.box(LEFT, this.y, WIDTH, h, palette.panel, 12);
       let y = this.y + 14;
@@ -475,6 +484,18 @@ class Layout {
       this.y += height;
       offset += count;
       if (offset < textLines.length) this.page();
+    }
+  }
+
+  terms(text: string) {
+    const type = style(8.56, 'regular', palette.ink, 0.5);
+    if (!/[\r\n]/.test(text) && this.width(text, type) <= WIDTH && this.y + 48 <= BOTTOM) {
+      this.text('PAYMENT TERMS', LEFT, this.y + 23.01, style(7.5, 'bold', palette.muted));
+      this.text(text, LEFT, this.y + 44.01, type);
+      this.y += 48;
+    } else {
+      this.y += 13;
+      this.field({ label: 'PAYMENT TERMS', value: text });
     }
   }
 
@@ -563,10 +584,7 @@ export function planInvoice(
     layout.y += 24.89;
     layout.panel(bankingRows(invoice.issuer.banking), 'P A Y M E N T  D E T A I L S', 'Reference: ' + invoice.identifier);
   }
-  if (invoice.termsLine) {
-    layout.y += 13;
-    layout.field({ label: 'PAYMENT TERMS', value: invoice.termsLine });
-  }
+  if (invoice.termsLine) layout.terms(invoice.termsLine);
   return layout.finish(invoice.footer);
 }
 
@@ -583,7 +601,7 @@ export function planReceipt(
     { label: 'R E C E I P T  D A T E', value: date(receipt.receiptDate) },
   ], true, options.logo);
   layout.y += 20;
-  layout.section('P A Y M E N T  R E C E I V E D');
+  layout.section('P A Y M E N T  R E C E I V E D', undefined, 65);
   layout.y += 8;
   const rows: Field[][] = [];
   if (receipt.purpose) rows.push([{ label: 'PAYMENT FOR', value: receipt.purpose }]);

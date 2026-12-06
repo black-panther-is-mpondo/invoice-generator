@@ -11,7 +11,12 @@ export default defineConfig({
     host: '127.0.0.1',
     strictPort: true,
     watch: {
-      ignored: ['**/coverage/**', '**/output/**', '**/playwright-report/**', '**/test-results/**'],
+      ignored: [
+        '**/coverage/**',
+        '**/output/**',
+        '**/playwright-report/**',
+        '**/test-results/**',
+      ],
     },
   },
   preview: { host: '127.0.0.1', strictPort: true },
