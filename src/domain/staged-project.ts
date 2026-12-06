@@ -84,20 +84,15 @@ function readProjectTerms(
   hasNumberedHistory: boolean,
 ): StageTerms {
   requireRecord(project.terms, 'project.terms');
-  const currency = readFrozenCurrency(project.terms.currency);
-  if (!hasNumberedHistory) {
-    return calculateStages(
-      currency,
-      project.terms.agreedTotal,
-      project.terms.depositPercent,
-    );
-  }
-  const agreed = postedDecimal(
+  const calculated = calculateStages(
+    project.terms.currency,
     project.terms.agreedTotal,
-    currency,
-    'positive',
-    'agreedTotal',
+    project.terms.depositPercent,
   );
+  if (!hasNumberedHistory) {
+    return calculated;
+  }
+  const { currency } = calculated;
   const deposit = postedDecimal(
     project.terms.deposit,
     currency,
@@ -110,22 +105,24 @@ function readProjectTerms(
     'positive',
     'final',
   );
-  const percent = editableDecimal(
-    project.terms.depositPercent,
-    'positive',
-    'depositPercent',
-  );
-  if (percent.gte('100') || !deposit.plus(final).eq(agreed)) {
+  if (!deposit.plus(final).eq(calculated.agreedTotal)) {
     fail(
       'invalid_stage',
       'project.terms',
-      'Frozen stages must conserve the agreed amount and have a valid deposit percentage.',
+      'Frozen stages must conserve the agreed amount.',
+    );
+  }
+  if (!deposit.eq(calculated.deposit) || !final.eq(calculated.final)) {
+    fail(
+      'invalid_stage',
+      'project.terms',
+      'Frozen stages must match the rounded deposit and remaining balance from the agreed terms.',
     );
   }
   return Object.freeze({
     currency,
-    agreedTotal: agreed.toFixed(currency.scale),
-    depositPercent: percent.toFixed(),
+    agreedTotal: calculated.agreedTotal,
+    depositPercent: calculated.depositPercent,
     deposit: deposit.toFixed(currency.scale),
     final: final.toFixed(currency.scale),
   });

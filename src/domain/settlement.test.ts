@@ -355,7 +355,11 @@ describe('payment confirmation', () => {
 });
 
 describe('full compensating reversal', () => {
-  const reversal = { reason: 'Example correction', effectiveDate: today };
+  const reversal = {
+    reason: 'Example correction',
+    effectiveDate: today,
+    businessToday: today,
+  };
   const prior: ConfirmedPayment = Object.freeze({
     ...scope,
     kind: 'allocated',
@@ -467,6 +471,44 @@ describe('full compensating reversal', () => {
     expect(() =>
       reversePayment({ ...original, purpose: ' ' }, [], reversal),
     ).toThrow(expect.objectContaining({ field: 'purpose' }));
+  });
+
+  it.each(['2026-03-01', '2026-03-15', '2026-04-01'])(
+    'accepts reversal effective %s within the inclusive business date window',
+    (effectiveDate) => {
+      expect(
+        reversePayment(prior, [paidA, paidB], { ...reversal, effectiveDate }),
+      ).toMatchObject({ effectiveDate, amount: '-30.00' });
+    },
+  );
+
+  it.each(['2026-02-28', '2026-04-02'])(
+    'rejects reversal effective %s outside the inclusive business date window',
+    (effectiveDate) => {
+      expect(() =>
+        reversePayment(prior, [paidA, paidB], { ...reversal, effectiveDate }),
+      ).toThrow(
+        expect.objectContaining({ code: 'date_order', field: 'effectiveDate' }),
+      );
+    },
+  );
+
+  it('requires explicit business today at the runtime boundary', () => {
+    const { effectiveDate, reason } = reversal;
+    expect(() =>
+      // @ts-expect-error Simulate an untyped caller omitting required business today.
+      reversePayment(prior, [paidA, paidB], { effectiveDate, reason }),
+    ).toThrow(
+      expect.objectContaining({ code: 'invalid_date', field: 'businessToday' }),
+    );
+    expect(() =>
+      reversePayment(prior, [paidA, paidB], {
+        ...reversal,
+        businessToday: '2026-04-31',
+      }),
+    ).toThrow(
+      expect.objectContaining({ code: 'invalid_date', field: 'businessToday' }),
+    );
   });
 
   it('checks the original, live targets, stored allocation links and receipt ownership', () => {

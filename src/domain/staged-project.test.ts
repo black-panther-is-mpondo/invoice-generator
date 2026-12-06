@@ -92,6 +92,61 @@ describe('staged project gates', () => {
     expect(project.finalInvoices).toEqual([]);
   });
 
+  it.each([
+    ['ZAR', '1.01', '0.51', '0.50'],
+    ['JPY', '3', '2', '1'],
+    ['KWD', '1.233', '0.617', '0.616'],
+  ])(
+    'requires the correct frozen half-up split in %s',
+    (code, agreedTotal, deposit, final) => {
+      const terms = Object.freeze({
+        currency: getCurrency(code),
+        agreedTotal,
+        depositPercent: '50',
+        deposit,
+        final,
+      });
+      const withSettledDeposit = (
+        frozenTerms: StagedProject['terms'],
+      ): StagedProject => ({
+        ...project,
+        terms: frozenTerms,
+        depositInvoices: [
+          {
+            ...depositInvoice,
+            settlement: {
+              allocationId: 'paid-deposit-a',
+              amount: frozenTerms.deposit,
+            },
+          },
+        ],
+      });
+
+      expect(reserveFinal(withSettledDeposit(terms))).toMatchObject({
+        terms,
+        calculation: { total: final },
+      });
+
+      const roundedDown = Object.freeze({
+        ...terms,
+        deposit: final,
+        final: deposit,
+      });
+      const inconsistent = Object.freeze(withSettledDeposit(roundedDown));
+      expect(() => reserveFinal(inconsistent)).toThrow(
+        expect.objectContaining({
+          code: 'invalid_stage',
+          field: 'project.terms',
+        }),
+      );
+      expect(inconsistent.terms).toEqual({
+        ...terms,
+        deposit: final,
+        final: deposit,
+      });
+    },
+  );
+
   it('calculates the first reservation from editable project terms and freezes its scope', () => {
     const draft: StagedProject = {
       ...project,
@@ -199,6 +254,22 @@ describe('staged project gates', () => {
         ),
       ).toThrow(expect.objectContaining({ code: 'stage_conflict' }));
       expect(history[0]?.state).toBe(state);
+      expect(() =>
+        stageInvoiceReservation(
+          {
+            ...existing,
+            terms: { ...existing.terms, deposit: '1749.99', final: '1750.01' },
+          },
+          'deposit',
+          'deposit-new',
+          'inv_2026_003_example',
+        ),
+      ).toThrow(
+        expect.objectContaining({
+          code: 'invalid_stage',
+          field: 'project.terms',
+        }),
+      );
       expect(() =>
         assertDepositReversible(
           {

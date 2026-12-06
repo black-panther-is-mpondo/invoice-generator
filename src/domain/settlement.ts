@@ -390,6 +390,7 @@ export function reversePayment(
   options: Readonly<{
     reason: string;
     effectiveDate: string;
+    businessToday: string;
     receipt?: ReceiptDocument;
     depositProject?: StagedProject;
   }>,
@@ -417,8 +418,16 @@ export function reversePayment(
     );
   }
   const details = paymentDetails(original);
-  civilDate(original.receivedDate, 'receivedDate');
+  const receivedDate = civilDate(original.receivedDate, 'receivedDate');
   const effectiveDate = civilDate(options.effectiveDate, 'effectiveDate');
+  const businessToday = civilDate(options.businessToday, 'businessToday');
+  if (effectiveDate < receivedDate || effectiveDate > businessToday) {
+    fail(
+      'date_order',
+      'effectiveDate',
+      'Reversal effective date must be between the original payment received date and business today, inclusive.',
+    );
+  }
   const receiptState =
     options.receipt === undefined
       ? undefined
