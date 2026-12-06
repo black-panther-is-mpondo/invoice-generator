@@ -8,11 +8,11 @@ import type {
   LedgerContext,
   OperationResult,
 } from '../../application/ledger';
-import { Operations, sha256 } from './core';
+import { canonicalJson, Operations, sha256 } from './core';
 import { LedgerDatabase } from './database';
 import { connectLedger, createLedger } from './index';
 import { stores } from './schema';
-import type { Store } from './schema';
+import type { Row, Store } from './schema';
 import {
   estimateStorage,
   isStoragePersisted,
@@ -70,7 +70,11 @@ describe('local ledger over fake IndexedDB', () => {
       .id;
   }
   async function reserve(id: string, expectedRevision = 0) {
-    return adapter.reserveInvoice({ ...command(), id, expectedRevision });
+    return adapter.reserveInvoice({
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+      expectedRevision,
+    });
   }
   async function finalise(outcome: OperationResult, blob = pdf()) {
     return adapter.finalise({
@@ -302,8 +306,7 @@ describe('local ledger over fake IndexedDB', () => {
       const localNumber = await one.reserveInvoice({
         ...independentCommand,
         operationId: key(),
-        id: localDraft.id,
-        expectedRevision: 0,
+        ...(await one.reviewInvoice(independentScope, localDraft.id)),
       });
       expect(
         (await one.document(independentScope, localNumber.documentId!))
@@ -456,11 +459,18 @@ describe('local ledger over fake IndexedDB', () => {
 
   it('claims distinct numbers across connections and commits a same-key retry only once across reopen', async () => {
     const [first, second] = await Promise.all([draft(), draft()]);
-    const request = { ...command(), id: first, expectedRevision: 0 };
+    const request = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), first)),
+    };
+    const secondRequest = {
+      ...command(),
+      ...(await other.reviewInvoice(scope(), second)),
+    };
     const [a, again, b] = await Promise.all([
       adapter.reserveInvoice(request),
       other.reserveInvoice(request),
-      other.reserveInvoice({ ...command(), id: second, expectedRevision: 0 }),
+      other.reserveInvoice(secondRequest),
     ]);
     expect(a).toEqual(again);
     const metadata = await adapter.pending(scope(), { limit: 1 });
@@ -521,6 +531,202 @@ describe('local ledger over fake IndexedDB', () => {
     });
     expect(await counts()).toEqual(before);
     expect((await adapter.context())!.settings).toEqual(exhausted);
+  });
+
+  it('rejects changed inherited terms and accepts explicit terms across a settings edit', async () => {
+    const inheritedId = await draft({ terms: { kind: 'calendar_days' } });
+    const explicitId = await draft({
+      terms: { kind: 'explicit', dueDate: '2026-05-07' },
+    });
+    const inherited = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), inheritedId)),
+    };
+    const explicit = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), explicitId)),
+    };
+    expect(inherited.review).toMatchObject({
+      dueDate: '2026-05-03',
+      revisions: { settings: 0 },
+    });
+    expect(explicit.review.revisions).toEqual({});
+    await other.updateSettings({
+      ...command(),
+      expectedRevision: 0,
+      value: {
+        currencyCode: 'ZAR',
+        locale: 'en-ZA',
+        termDays: 10,
+        appearance: 'system',
+      },
+    });
+    const before = await counts();
+    const originalContext = await adapter.context();
+    const originalDraft = await db.rows('invoices').get(inheritedId);
+    await expect(adapter.reserveInvoice(inherited)).rejects.toMatchObject({
+      code: 'stale_review',
+    });
+    expect(await counts()).toEqual(before);
+    expect(await adapter.context()).toEqual(originalContext);
+    expect(await db.rows('invoices').get(inheritedId)).toEqual(originalDraft);
+    expect(await adapter.audit(scope(), inherited.operationId)).toEqual([]);
+    expect(await adapter.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+    const fresh = {
+      ...inherited,
+      ...(await adapter.reviewInvoice(scope(), inheritedId)),
+    };
+    expect(fresh.review).toMatchObject({
+      dueDate: '2026-05-11',
+      revisions: { settings: 1 },
+    });
+    await expect(
+      adapter.reserveInvoice({
+        ...fresh,
+        review: { ...fresh.review, total: '100.00' },
+      }),
+    ).rejects.toMatchObject({ code: 'stale_review' });
+    const result = await adapter.reserveInvoice(fresh);
+    expect(
+      (await adapter.document(scope(), result.documentId!)).identifier,
+    ).toContain('_001_');
+    expect(
+      (await adapter.invoice(scope(), inheritedId)).invoice.payload?.dueDate,
+    ).toBe('2026-05-11');
+    await expect(other.reserveInvoice(inherited)).rejects.toMatchObject({
+      code: 'idempotency_mismatch',
+    });
+    await adapter.reserveInvoice(explicit);
+    expect(
+      (await adapter.invoice(scope(), explicitId)).invoice.payload?.dueDate,
+    ).toBe('2026-05-07');
+  });
+
+  it('rejects a changed recurring charge and rolls back a renewed reservation after materialising its period', async () => {
+    const planId = await plan({ start: '2026-06-01' });
+    const id = await draft({
+      origin: { kind: 'recurring', planId, periodIndex: 1 },
+      lines: [],
+    });
+    const request = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+    };
+    expect(request.review).toMatchObject({
+      total: '60.00',
+      dueDate: '2026-07-08',
+      revisions: { plan: 0 },
+    });
+    expect(await adapter.periods(scope(), planId)).toEqual([]);
+    await other.changePlanPrice({
+      ...command(),
+      id: planId,
+      expectedRevision: 0,
+      today: '2026-05-05',
+      effectiveFrom: '2026-07-01',
+      amount: '75',
+    });
+    const before = await counts();
+    const context = await adapter.context();
+    await expect(adapter.reserveInvoice(request)).rejects.toMatchObject({
+      code: 'stale_review',
+    });
+    expect(await counts()).toEqual(before);
+    expect(await adapter.context()).toEqual(context);
+    const fresh = { ...request, ...(await adapter.reviewInvoice(scope(), id)) };
+    expect(fresh.review).toMatchObject({
+      total: '75.00',
+      dueDate: '2026-07-08',
+      revisions: { plan: 1 },
+    });
+    await rollbackAt('audit_events', () => adapter.reserveInvoice(fresh));
+    expect(await adapter.periods(scope(), planId)).toEqual([]);
+    expect(await adapter.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+    expect((await adapter.invoice(scope(), id)).invoice).toMatchObject({
+      state: 'draft',
+      revision: 0,
+    });
+    const result = await adapter.reserveInvoice(fresh);
+    expect(await other.reserveInvoice(fresh)).toEqual(result);
+    expect(
+      (await adapter.document(scope(), result.documentId!)).identifier,
+    ).toContain('_001_');
+    expect((await adapter.invoice(scope(), id)).invoice.payload).toMatchObject({
+      total: '75.00',
+      dueDate: '2026-07-08',
+    });
+    expect(await adapter.periods(scope(), planId)).toMatchObject([
+      { amount: '75.00', invoiceId: id },
+    ]);
+  });
+
+  it('serialises a reviewed recurring reservation racing a price change across connections', async () => {
+    const planId = await plan({ start: '2026-06-01' });
+    const id = await draft({
+      origin: { kind: 'recurring', planId, periodIndex: 1 },
+      lines: [],
+    });
+    const reservation = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+    };
+    const price = {
+      ...command(),
+      id: planId,
+      expectedRevision: 0,
+      today: '2026-05-05',
+      effectiveFrom: '2026-07-01',
+      amount: '75',
+    };
+    const [claim, edit] = await Promise.allSettled([
+      adapter.reserveInvoice(reservation),
+      other.changePlanPrice(price),
+    ]);
+    if (claim.status === 'fulfilled') {
+      expect(edit).toMatchObject({
+        status: 'rejected',
+        reason: { detail: 'frozen_period' },
+      });
+      expect((await other.invoice(scope(), id)).invoice.payload?.total).toBe(
+        '60.00',
+      );
+      expect((await other.sequence(scope(), 'invoice', 2026))?.next).toBe(2);
+    } else {
+      expect(edit.status).toBe('fulfilled');
+      expect(claim.reason).toMatchObject({ code: 'stale_review' });
+      expect(await other.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+      expect(await other.periods(scope(), planId)).toEqual([]);
+      expect(await other.audit(scope(), reservation.operationId)).toEqual([]);
+    }
+  });
+
+  it('recovers a matching legacy reservation result without authorising a new unreviewed reservation', async () => {
+    const id = await draft();
+    const review = await adapter.reviewInvoice(scope(), id);
+    const legacy = { ...command(), id, expectedRevision: 0 };
+    const reserve = (input: typeof legacy) =>
+      other.reserveInvoice(input as Parameters<typeof other.reserveInvoice>[0]);
+    await expect(reserve(legacy)).rejects.toMatchObject({
+      code: 'validation',
+      detail: 'invoice review required',
+    });
+    const result = await adapter.reserveInvoice({ ...legacy, ...review });
+    const marker = (await db
+      .rows('operation_results')
+      .where('[businessId+operationId+phase]')
+      .equals([legacy.businessId, legacy.operationId, 'reserveInvoice'])
+      .first())!;
+    const digest = await sha256(
+      new TextEncoder().encode(
+        canonicalJson({ phase: 'reserveInvoice', input: legacy }),
+      ),
+    );
+    await db
+      .rows('operation_results')
+      .put({ ...marker, requestDigest: digest });
+    const before = await counts();
+    expect(await reserve(legacy)).toEqual(result);
+    expect(await counts()).toEqual(before);
   });
 
   it('applies floors, rolls back aborted claims, retains voids and represents exhaustion explicitly', async () => {
@@ -1038,13 +1244,13 @@ describe('local ledger over fake IndexedDB', () => {
       code: 'invalid_state',
       detail: 'deposit_required',
     });
+    const [left, right] = await Promise.all([
+      adapter.reviewInvoice(scope(), depositId),
+      other.reviewInvoice(scope(), competitor),
+    ]);
     const reservations = await Promise.allSettled([
-      reserve(depositId),
-      other.reserveInvoice({
-        ...command(),
-        id: competitor,
-        expectedRevision: 0,
-      }),
+      adapter.reserveInvoice({ ...command(), ...left }),
+      other.reserveInvoice({ ...command(), ...right }),
     ]);
     const one = reservations.find((value) => value.status === 'fulfilled');
     expect(
@@ -1150,13 +1356,13 @@ describe('local ledger over fake IndexedDB', () => {
     };
     const invoiceId = await draft(recurring);
     const competing = await draft(recurring);
+    const [left, right] = await Promise.all([
+      adapter.reviewInvoice(scope(), invoiceId),
+      other.reviewInvoice(scope(), competing),
+    ]);
     const outcomes = await Promise.allSettled([
-      reserve(invoiceId),
-      other.reserveInvoice({
-        ...command(),
-        id: competing,
-        expectedRevision: 0,
-      }),
+      adapter.reserveInvoice({ ...command(), ...left }),
+      other.reserveInvoice({ ...command(), ...right }),
     ]);
     const pending = outcomes.find((result) => result.status === 'fulfilled');
     expect(
@@ -1478,6 +1684,355 @@ describe('local ledger over fake IndexedDB', () => {
       code: 'corrupt_record',
       detail: 'original digest',
     });
+  });
+
+  it.each([
+    [
+      'foreign business',
+      (row) => ({ ...row, businessId: uid(8001) }),
+      'scope_mismatch',
+      'billing_periods',
+    ],
+    [
+      'customer',
+      (row) => ({ ...row, customerId: uid(8002) }),
+      'corrupt_record',
+      'plan period relationship',
+    ],
+    [
+      'currency',
+      (row) => ({ ...row, currency: { code: 'USD', scale: 2 } }),
+      'corrupt_record',
+      'currency_mismatch',
+    ],
+    [
+      'due date',
+      (row) => ({ ...row, dueDate: '2026-04-09' }),
+      'corrupt_record',
+      'frozen period definition',
+    ],
+    [
+      'amount',
+      (row) => ({ ...row, amount: '61.00' }),
+      'corrupt_record',
+      'frozen period definition',
+    ],
+    [
+      'invoice pointer',
+      (row) => ({ ...row, invoiceId: uid(8003) }),
+      'corrupt_record',
+      'live period invoice pointer',
+    ],
+  ] satisfies ReadonlyArray<
+    readonly [
+      string,
+      (row: Row<'billing_periods'>) => Row<'billing_periods'>,
+      string,
+      string,
+    ]
+  >)(
+    'rejects a recurring reservation with a corrupted period %s after review',
+    async (_name, damage, code, detail) => {
+      const id = await plan();
+      await adapter.reconcile({
+        ...command(),
+        id,
+        through: '2026-05-05',
+        expectedRevision: 0,
+      });
+      const invoiceId = await draft({
+        origin: { kind: 'recurring', planId: id, periodIndex: 0 },
+        lines: [],
+      });
+      const request = {
+        ...command(),
+        ...(await adapter.reviewInvoice(scope(), invoiceId)),
+      };
+      const period = (await db
+        .rows('billing_periods')
+        .where('[planId+index]')
+        .equals([id, 0])
+        .first())!;
+      await db.rows('billing_periods').put(damage(period));
+      const before = await counts();
+      await expect(other.reserveInvoice(request)).rejects.toMatchObject({
+        code,
+        detail,
+      });
+      expect(await counts()).toEqual(before);
+      expect(await adapter.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+      expect(await adapter.audit(scope(), request.operationId)).toEqual([]);
+    },
+  );
+
+  it('checks the project pointer and customer before reserving a reviewed stage', async () => {
+    const project = await adapter.createProject({
+      ...command(),
+      value: {
+        customerId,
+        description: 'Stage links',
+        currencyCode: 'ZAR',
+        agreedTotal: '400',
+        depositPercent: '30',
+      },
+    });
+    const id = await draft({
+      origin: { kind: 'deposit', projectId: project.id },
+      lines: [],
+    });
+    const request = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+    };
+    const row = (await db.rows('projects').get(project.id))!;
+    await db.rows('projects').put({ ...row, customerId: key() });
+    await expect(other.reserveInvoice(request)).rejects.toMatchObject({
+      code: 'scope_mismatch',
+      detail: 'stage customer',
+    });
+    await db.rows('projects').put({
+      ...row,
+      state: 'active',
+      firstReservedAt: now.toISOString(),
+      depositInvoiceId: key(),
+    });
+    await expect(other.reserveInvoice(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'stage live invoice pointer',
+    });
+    await db.rows('projects').put(row);
+    expect(await adapter.pending(scope())).toEqual([]);
+    expect(await adapter.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+    await adapter.reserveInvoice(request);
+    expect((await adapter.project(scope(), project.id)).depositInvoiceId).toBe(
+      id,
+    );
+  });
+
+  it('keeps a reconciled grid consistent when the clock moves backwards or a frozen period is missing', async () => {
+    const planId = await plan();
+    await adapter.reconcile({
+      ...command(),
+      id: planId,
+      through: '2026-05-05',
+      expectedRevision: 0,
+    });
+    const id = await draft({
+      origin: { kind: 'recurring', planId, periodIndex: 1 },
+      lines: [],
+    });
+    const request = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+    };
+    const period = (await db
+      .rows('billing_periods')
+      .where('[planId+index]')
+      .equals([planId, 1])
+      .first())!;
+    await db.rows('billing_periods').delete(period.id);
+    await expect(other.reserveInvoice(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'missing reconciled period',
+    });
+    await db.rows('billing_periods').add(period);
+    now = new Date('2026-04-30T10:00:00.000Z');
+    await expect(
+      other.changePlanState({
+        ...command(),
+        id: planId,
+        expectedRevision: 1,
+        today: '2026-04-30',
+        state: 'paused',
+      }),
+    ).rejects.toMatchObject({
+      code: 'invalid_state',
+      detail: 'business date precedes reconciliation cursor',
+    });
+    expect(await adapter.plan(scope(), planId)).toMatchObject({
+      nextIndex: 2,
+      state: 'active',
+      revision: 1,
+    });
+    expect(await adapter.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+  });
+
+  it('validates document ownership, stored line positions and the active allocation index before settlement', async () => {
+    const invoice = await issued();
+    const doc = (await db.rows('documents').get(invoice.documentId!))!;
+    const item = (await db
+      .rows('invoice_items')
+      .where('[invoiceId+position]')
+      .equals([invoice.id, 0])
+      .first())!;
+    const row = (await db.rows('invoices').get(invoice.id))!;
+    const request = payment(invoice.id);
+    await db.rows('documents').put({ ...doc, businessId: key() });
+    await expect(other.confirmPayment(request)).rejects.toMatchObject({
+      code: 'scope_mismatch',
+      detail: 'documents',
+    });
+    await db.rows('documents').put(doc);
+    await db.rows('invoice_items').put({ ...item, position: 1 });
+    await expect(other.confirmPayment(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'invoice lines',
+    });
+    await db.rows('invoice_items').put(item);
+    await db.rows('invoices').put({ ...row, activeAllocationId: key() });
+    await expect(other.confirmPayment(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'live allocation pointer',
+    });
+    await db.rows('invoices').put(row);
+    expect(await adapter.audit(scope(), request.operationId)).toEqual([]);
+    const confirmed = await adapter.confirmPayment(request);
+    expect(
+      (await adapter.payment(scope(), confirmed.id)).allocations,
+    ).toHaveLength(1);
+  });
+
+  it('validates the frozen invoice allocation and receipt customer before committing compensation', async () => {
+    const invoice = await issued();
+    const paymentResult = await adapter.confirmPayment(payment(invoice.id));
+    const receipt = await adapter.reserveReceipt({
+      ...command(),
+      paymentId: paymentResult.id,
+    });
+    const paymentRow = (await db.rows('payments').get(paymentResult.id))!;
+    const receiptRow = (await db.rows('receipts').get(receipt.id))!;
+    const inputs = paymentRow.receiptInputs!;
+    const [allocation] = inputs.allocations;
+    const request = {
+      ...command(),
+      paymentId: paymentResult.id,
+      today: '2026-05-05',
+      effectiveDate: '2026-05-05',
+      reason: 'Bank correction',
+    };
+    await db.rows('payments').put({
+      ...paymentRow,
+      receiptInputs: {
+        ...inputs,
+        allocations: [{ ...allocation!, amount: '121.00' }],
+      },
+    });
+    await expect(other.reversePayment(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'receipt allocation set',
+    });
+    await db.rows('payments').put({
+      ...paymentRow,
+      amount: '121.00',
+      receiptInputs: { ...inputs, amount: '121.00' },
+    });
+    await expect(other.reversePayment(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'receipt allocation total',
+    });
+    await db.rows('payments').put(paymentRow);
+    await db.rows('payments').put({
+      ...paymentRow,
+      receiptInputs: {
+        ...inputs,
+        allocations: [{ ...allocation!, identifier: 'inv_2026_099_other' }],
+      },
+    });
+    await expect(other.reversePayment(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'receipt invoice snapshot',
+    });
+    await db.rows('payments').put(paymentRow);
+    await db.rows('receipts').put({ ...receiptRow, customerId: key() });
+    await expect(other.reversePayment(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'receipt document relationship',
+    });
+    await db.rows('receipts').put(receiptRow);
+    expect((await adapter.receipt(scope(), receipt.id)).state).toBe(
+      'pending_pdf',
+    );
+    expect(await adapter.audit(scope(), request.operationId)).toEqual([]);
+    const compensation = await adapter.reversePayment(request);
+    const [offset] = (await adapter.payment(scope(), compensation.id))
+      .allocations;
+    const negative = (await db.rows('payment_allocations').get(offset!.id))!;
+    await db
+      .rows('payment_allocations')
+      .put({ ...negative, amount: '-119.00' });
+    await expect(
+      adapter.payment(scope(), paymentResult.id),
+    ).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'compensation allocation',
+    });
+  });
+
+  it('rolls back a reviewed reservation when the business logo original is missing', async () => {
+    const logo = await adapter.replaceLogo({
+      ...command(),
+      expectedRevision: 0,
+      blob: raster(),
+      sourceName: 'fixture.png',
+    });
+    const id = await draft();
+    const request = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+    };
+    const original = (await db.rows('document_blobs').get(logo.id))!;
+    await db.rows('document_blobs').delete(logo.id);
+    const before = await counts();
+    const context = await adapter.context();
+    const rows = await db.rows('invoice_items').toArray();
+    await expect(other.reserveInvoice(request)).rejects.toMatchObject({
+      code: 'corrupt_record',
+      detail: 'missing logo original',
+    });
+    expect(await counts()).toEqual(before);
+    expect(await adapter.context()).toEqual(context);
+    expect(await db.rows('invoice_items').toArray()).toEqual(rows);
+    expect(await adapter.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+    await db.rows('document_blobs').add(original);
+    await adapter.reserveInvoice(request);
+    expect(
+      (await adapter.invoice(scope(), id)).invoice.payload?.issuer.logoId,
+    ).toBe(logo.id);
+  });
+
+  it('keeps a temporarily denied database closed and recovers the same reviewed draft after reopen', async () => {
+    const id = await draft();
+    const request = {
+      ...command(),
+      ...(await adapter.reviewInvoice(scope(), id)),
+    };
+    other.close();
+    const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+      throw new DOMException('fixture access denied', 'SecurityError');
+    });
+    try {
+      await expect(other.open()).rejects.toMatchObject({
+        code: 'storage_unavailable',
+        retryable: true,
+        detail: 'SecurityError',
+      });
+      await expect(other.reserveInvoice(request)).rejects.toMatchObject({
+        code: 'storage_unavailable',
+        retryable: true,
+      });
+    } finally {
+      open.mockRestore();
+    }
+    await other.open();
+    expect(await other.reviewInvoice(scope(), id)).toMatchObject({
+      id,
+      review: request.review,
+    });
+    expect(await other.sequence(scope(), 'invoice', 2026)).toBeUndefined();
+    await other.reserveInvoice(request);
+    expect((await adapter.invoice(scope(), id)).invoice.state).toBe(
+      'pending_pdf',
+    );
   });
 
   it('closes stale connections and rolls back failed and blocked upgrades', async () => {

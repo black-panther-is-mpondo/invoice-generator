@@ -121,7 +121,7 @@ export function checkPeriod(
     failure('corrupt_record', 'frozen period definition');
 }
 
-async function insertPeriod(
+export async function insertPeriod(
   db: LedgerDatabase,
   context: Mutation,
   projection: ProjectedPeriod,
@@ -138,9 +138,8 @@ async function insertPeriod(
   return row;
 }
 
-export async function resolvePeriod(
+export async function selectPeriod(
   db: LedgerDatabase,
-  context: Mutation,
   plan: Row<'recurring_plans'>,
   index: number,
 ) {
@@ -151,7 +150,7 @@ export async function resolvePeriod(
     .equals([plan.id, index])
     .first();
   if (existing) {
-    const period = db.owned('billing_periods', existing, context.business.id);
+    const period = db.owned('billing_periods', existing, plan.businessId);
     checkPeriod(period, plan, schedule);
     return period;
   }
@@ -159,7 +158,17 @@ export async function resolvePeriod(
   if (!projection) failure('invalid_state', 'ineligible period');
   if (index < plan.nextIndex)
     failure('corrupt_record', 'missing reconciled period');
-  return insertPeriod(db, context, projection);
+  return projection;
+}
+
+export async function resolvePeriod(
+  db: LedgerDatabase,
+  context: Mutation,
+  plan: Row<'recurring_plans'>,
+  index: number,
+) {
+  const period = await selectPeriod(db, plan, index);
+  return 'state' in period ? period : insertPeriod(db, context, period);
 }
 
 function persisted(schedule: RecurringSchedule) {

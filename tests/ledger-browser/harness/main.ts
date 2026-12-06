@@ -1,6 +1,10 @@
 import Dexie from 'dexie';
 import type { Transaction } from 'dexie';
-import type { Command, ConfirmPayment } from '../../../src/application/ledger';
+import type {
+  Command,
+  ConfirmPayment,
+  InvoiceReview,
+} from '../../../src/application/ledger';
 import { Operations } from '../../../src/infrastructure/ledger/core';
 import { LedgerDatabase } from '../../../src/infrastructure/ledger/database';
 import { connectLedger } from '../../../src/infrastructure/ledger';
@@ -55,8 +59,21 @@ export const fixture = {
         discount: { kind: 'none' },
       },
     }),
-  reserve: (id: string, key = command()) =>
-    port.reserveInvoice({ ...key, id, expectedRevision: 0 }),
+  review: (id: string) => port.reviewInvoice(scope, id),
+  reserve: async (id: string, review?: InvoiceReview) =>
+    port.reserveInvoice({
+      ...command(),
+      ...(review ?? (await port.reviewInvoice(scope, id))),
+    }),
+  changeTerms: async (termDays: number) => {
+    const { settings } = (await port.context())!;
+    const { currencyCode, locale, appearance } = settings;
+    return port.updateSettings({
+      ...command(),
+      expectedRevision: settings.revision,
+      value: { termDays, currencyCode, locale, appearance },
+    });
+  },
   finish: (id: string) =>
     port.finalise({
       ...command(),
@@ -113,7 +130,10 @@ export const fixture = {
     const hook = db.rows('documents').hook('creating');
     hook.subscribe(abort);
     try {
-      await port.reserveInvoice({ ...command(), id, expectedRevision: 0 });
+      await port.reserveInvoice({
+        ...command(),
+        ...(await port.reviewInvoice(scope, id)),
+      });
     } finally {
       hook.unsubscribe(abort);
     }

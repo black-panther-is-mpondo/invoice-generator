@@ -17,6 +17,7 @@ import {
   receiptStores,
 } from './documents';
 import { draftOperations } from './drafts';
+import { invoiceReviewStores, prepareInvoiceReview } from './invoice-review';
 import {
   currencyOf,
   equal,
@@ -53,12 +54,14 @@ export function connectLedger(ops: Operations): LedgerPort {
   function read<T>(
     scope: Scope,
     stores: readonly Store[],
-    query: (businessId: string) => Promise<T>,
+    query: (
+      businessId: string,
+      context: Awaited<ReturnType<Operations['scoped']>>,
+    ) => Promise<T>,
   ) {
     const { businessId } = decode(scopeSchema, scope, 'scope');
     return db.run('r', ['businesses', 'settings', ...stores], async () => {
-      await ops.scoped(businessId);
-      return query(businessId);
+      return query(businessId, await ops.scoped(businessId));
     });
   }
 
@@ -88,6 +91,12 @@ export function connectLedger(ops: Operations): LedgerPort {
     ...recurringOperations(ops),
     ...documents(ops),
     ...payments(ops),
+    reviewInvoice: async (scope, id) =>
+      read(scope, invoiceReviewStores, async (businessId, { settings }) => {
+        const invoice = await owned('invoices', id, businessId);
+        const { review } = await prepareInvoiceReview(db, invoice, settings);
+        return { id: invoice.id, expectedRevision: invoice.revision, review };
+      }),
     customer: async (scope, id) =>
       read(scope, ['customers'], (businessId) =>
         owned('customers', id, businessId),

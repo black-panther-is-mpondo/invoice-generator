@@ -180,6 +180,29 @@ const frozenStage = stageTerms.omit({ currency: true }).extend({
   depositInvoiceId: id.optional(),
   depositIdentifier: text.optional(),
 });
+export const invoiceReview = z.strictObject({
+  issueDate: date,
+  dueDate: date,
+  terms: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('calendar_days'), days: termDays }),
+    z.strictObject({ kind: z.literal('explicit'), dueDate: date }),
+    z.strictObject({ kind: z.literal('recurring'), periodDueDate: date }),
+  ]),
+  currency,
+  ...calc.shape,
+  lines: z.array(frozenLine).min(1).max(MAX_INVOICE_LINES),
+  termsLine: optText,
+  stage: frozenStage.optional(),
+  period: frozenPeriod.omit({ id: true }).optional(),
+  applied: decimal.optional(),
+  stillDue: decimal.optional(),
+  revisions: z.strictObject({
+    settings: revision.optional(),
+    project: revision.optional(),
+    plan: revision.optional(),
+    period: z.strictObject({ id, revision }).optional(),
+  }),
+});
 const version = {
   version: z.literal(1),
   renderer: z.literal('a4-monochrome-v1'),

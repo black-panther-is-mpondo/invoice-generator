@@ -1,11 +1,5 @@
 import { z } from 'zod';
-import type {
-  FrozenPeriod,
-  FrozenStage,
-  LedgerPort,
-} from '../../application/ledger';
-import { invoiceDueDate } from '../../domain/civil-date';
-import { requireSameCurrency } from '../../domain/currency';
+import type { FrozenPeriod, LedgerPort } from '../../application/ledger';
 import {
   documentIdentity,
   documentNamespace,
@@ -19,13 +13,11 @@ import {
   assertReceiptTransition,
 } from '../../domain/document-lifecycle';
 import { aggregateMoney } from '../../domain/money';
-import {
-  assertPeriodCancellation,
-  recurringInvoiceCharge,
-} from '../../domain/settlement';
+import { assertPeriodCancellation } from '../../domain/settlement';
 import { stageInvoiceReservation } from '../../domain/staged-project';
 import { preparePdf } from './assets';
 import {
+  canonicalJson,
   checkRevision,
   commandSchema,
   created,
@@ -48,16 +40,23 @@ import {
   projectContext,
   receiptDocument,
 } from './graph';
+import { invoiceReviewStores, prepareInvoiceReview } from './invoice-review';
 import { parties } from './profiles';
-import { periodDetails, resolvePeriod } from './recurrence';
-import { date, hash, id, numberedKind, positive, text, year } from './schema';
+import { insertPeriod, periodDetails } from './recurrence';
+import {
+  date,
+  hash,
+  id,
+  invoiceReview,
+  numberedKind,
+  positive,
+  text,
+  year,
+} from './schema';
 import type { Row } from './schema';
 
 export const invoiceStores = [
-  ...obligationStores,
-  'invoice_items',
-  'customers',
-  'services',
+  ...invoiceReviewStores,
   'document_sequences',
   'document_blobs',
 ] as const;
@@ -194,7 +193,8 @@ export function documents(
     reserveInvoice: (input) =>
       ops.write(
         'reserveInvoice',
-        documentCommand,
+        // Old committed keys can replay their original envelope. All new claims require review.
+        documentCommand.extend({ review: invoiceReview.optional() }),
         input,
         invoiceStores,
         async (request, cx) => {
@@ -204,108 +204,66 @@ export function documents(
             cx.business.id,
           );
           checkRevision(invoice, request.expectedRevision);
-          assertInvoiceTransition(invoice.state, 'pending_pdf', {
-            obligationKind:
-              invoice.origin.kind === 'recurring' ? 'period' : 'invoice',
-          });
-          const customer = await db.getOwned(
-            'customers',
-            invoice.customerId,
-            cx.business.id,
-          );
-          if (customer.archivedAt)
-            failure('invalid_state', 'archived customer');
-          const { rows, calculation: baseCalculation } = await invoiceLines(
-            db,
-            invoice,
-          );
-          const currency = currencyOf(invoice);
+          if (!request.review) failure('validation', 'invoice review required');
+          const { review, customer, rows, project, stagedProject, selection } =
+            await prepareInvoiceReview(db, invoice, cx.settings);
+          if (canonicalJson(review) !== canonicalJson(request.review))
+            failure('stale_review');
+
+          const {
+            issueDate,
+            dueDate,
+            currency,
+            subtotal,
+            discount,
+            total,
+            lines,
+            termsLine,
+            stage,
+            applied,
+            stillDue,
+          } = review;
+          const totals = { subtotal, discount, total };
           const { origin } = invoice;
-          let calculation = baseCalculation;
+          const claimed = await claim('invoice', issueDate, cx);
           let context: IdentityContext;
-          let dueDate = invoice.issueDate;
-          let stage: FrozenStage | undefined;
           let period: FrozenPeriod | undefined;
-          let applied: string | undefined;
-          let stillDue: string | undefined;
           let liveKey: string | undefined;
-          let chargeDescription: string | undefined;
-          const claimed = await claim('invoice', invoice.issueDate, cx);
           if (origin.kind === 'deposit' || origin.kind === 'final') {
-            const project = await db.getOwned(
-              'projects',
-              origin.projectId,
-              cx.business.id,
-            );
-            if (project.customerId !== invoice.customerId)
-              failure('scope_mismatch', 'stage customer');
-            requireSameCurrency(currency, currencyOf(project.terms));
-            const state = await projectContext(db, project);
+            const currentProject = project!;
             context = { obligation: origin.kind };
             const { identifier } = documentIdentity(
               {
                 kind: 'invoice',
-                documentDate: invoice.issueDate,
+                documentDate: issueDate,
                 sequence: claimed.number,
                 customerName: customer.name,
               },
               context,
             );
-            const reservation = stageInvoiceReservation(
-              state,
+            stageInvoiceReservation(
+              stagedProject!,
               origin.kind,
               invoice.id,
               identifier,
             );
-            const { agreedTotal, depositPercent, deposit, final } =
-              reservation.terms;
-            stage = {
-              projectId: project.id,
-              stage: origin.kind,
-              description: project.description,
-              agreedTotal,
-              depositPercent,
-              deposit,
-              final,
-              depositInvoiceId: reservation.depositInvoiceId,
-              depositIdentifier:
-                origin.kind === 'final'
-                  ? state.depositInvoices[0]?.identifier
-                  : undefined,
-            };
-            calculation = reservation.calculation;
-            chargeDescription = `${project.description} — ${origin.kind === 'deposit' ? 'Deposit' : 'Final balance'}`;
-            liveKey = `stage:${project.id}:${origin.kind}`;
+            liveKey = `stage:${currentProject.id}:${origin.kind}`;
             await db.put('projects', {
-              ...edited(project, cx.timestamp),
+              ...edited(currentProject, cx.timestamp),
               state: 'active',
-              firstReservedAt: project.firstReservedAt ?? cx.timestamp,
+              firstReservedAt: currentProject.firstReservedAt ?? cx.timestamp,
               ...(origin.kind === 'deposit'
                 ? { depositInvoiceId: invoice.id }
                 : { finalInvoiceId: invoice.id }),
             });
           } else if (origin.kind === 'recurring') {
-            const plan = await db.getOwned(
-              'recurring_plans',
-              origin.planId,
-              cx.business.id,
-            );
-            if (plan.customerId !== invoice.customerId)
-              failure('scope_mismatch', 'period customer');
-            requireSameCurrency(currency, currencyOf(plan.schedule));
-            const row = await resolvePeriod(db, cx, plan, origin.periodIndex);
-            const charge = recurringInvoiceCharge(
-              await periodObligation(db, row),
-            );
-            calculation = charge.calculation;
-            dueDate = invoiceDueDate(invoice.issueDate, {
-              kind: 'recurring',
-              periodDueDate: charge.dueDate,
-            });
+            const selected = selection!;
+            const row =
+              'state' in selected
+                ? selected
+                : await insertPeriod(db, cx, selected);
             period = periodDetails(row);
             context = { obligation: 'recurring', periods: [period] };
-            ({ applied, stillDue } = charge);
-            chargeDescription = period.description;
             liveKey = `period:${row.id}`;
             await db.put('billing_periods', {
               ...edited(row, cx.timestamp),
@@ -313,20 +271,6 @@ export function documents(
             });
           } else {
             context = { obligation: origin.kind };
-            for (const row of rows) {
-              if (!row.serviceId) continue;
-              await db.getOwned('services', row.serviceId, cx.business.id);
-            }
-          }
-          if (!period) {
-            const terms =
-              invoice.terms?.kind === 'explicit'
-                ? invoice.terms
-                : {
-                    kind: 'calendar_days' as const,
-                    days: invoice.terms?.days ?? cx.settings.termDays,
-                  };
-            dueDate = invoiceDueDate(invoice.issueDate, terms);
           }
           const document = await reserveDocument(
             'invoice',
@@ -337,11 +281,6 @@ export function documents(
             claimed,
             cx,
           );
-          const lines = calculation.lines.map((line, index) => ({
-            ...line,
-            description: chargeDescription ?? rows[index]!.description,
-            serviceId: rows[index]?.serviceId,
-          }));
           for (const [position, line] of lines.entries()) {
             const previous = rows[position];
             const identity = previous ?? {
@@ -358,11 +297,6 @@ export function documents(
               updatedAt: cx.timestamp,
             });
           }
-          const totals = {
-            subtotal: calculation.subtotal,
-            discount: calculation.discount,
-            total: calculation.total,
-          };
           const payload: NonNullable<Row<'invoices'>['payload']> = {
             ...(await parties(db, cx, customer)),
             version: 1,
@@ -372,9 +306,9 @@ export function documents(
             dueDate,
             currency,
             ...totals,
-            lines,
+            lines: [...lines],
             notes: invoice.notes ?? cx.settings.notes,
-            termsLine: cx.settings.termsLine,
+            termsLine,
             stage,
             period,
             applied,

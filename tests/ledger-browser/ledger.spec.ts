@@ -31,6 +31,10 @@ test('allocates numbers across tabs, rolls back a real abort and reopens origina
   );
   expect(afterAbort.sequence).toBeUndefined();
   expect(afterAbort.invoice.invoice.state).toBe('draft');
+  const reviewed = await page.evaluate(
+    (id) => window.ledgerFixture.review(id),
+    first.id,
+  );
   const [a, b] = await Promise.all([
     page.evaluate((id) => window.ledgerFixture.reserve(id), first.id),
     other.evaluate((id) => window.ledgerFixture.reserve(id), second.id),
@@ -48,7 +52,10 @@ test('allocates numbers across tabs, rolls back a real abort and reopens origina
     await other.evaluate(() => window.ledgerFixture.sequence()),
   ).toMatchObject({ next: 3 });
   await expect(
-    other.evaluate((id) => window.ledgerFixture.reserve(id), first.id),
+    other.evaluate(
+      (review) => window.ledgerFixture.reserve(review.id, review),
+      reviewed,
+    ),
   ).rejects.toThrow('stale_revision');
   await page.evaluate((id) => window.ledgerFixture.finish(id), a.documentId!);
   await page.reload();
@@ -62,6 +69,55 @@ test('allocates numbers across tabs, rolls back a real abort and reopens origina
   expect(artifact.metadata.sha256).toBe(
     createHash('sha256').update(expected).digest('hex'),
   );
+});
+
+test('requires fresh review after another tab changes default due terms', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await Promise.all([open(page), open(other)]);
+  const reviewed = await page.evaluate(async () => {
+    const fixture = window.ledgerFixture;
+    const customer = await fixture.customer();
+    return fixture.review((await fixture.draft(customer.id)).id);
+  });
+  expect(reviewed.review.dueDate).toBe('2026-06-14');
+  await other.evaluate(() => window.ledgerFixture.changeTerms(7));
+  await expect(
+    page.evaluate(
+      (review) => window.ledgerFixture.reserve(review.id, review),
+      reviewed,
+    ),
+  ).rejects.toThrow('stale_review');
+  expect(
+    await other.evaluate(() => window.ledgerFixture.sequence()),
+  ).toBeUndefined();
+  expect(
+    (
+      await other.evaluate(
+        (id) => window.ledgerFixture.invoice(id),
+        reviewed.id,
+      )
+    ).invoice.state,
+  ).toBe('draft');
+  const fresh = await page.evaluate(
+    (id) => window.ledgerFixture.review(id),
+    reviewed.id,
+  );
+  expect(fresh.review.dueDate).toBe('2026-06-19');
+  await page.evaluate(
+    (review) => window.ledgerFixture.reserve(review.id, review),
+    fresh,
+  );
+  expect(
+    (
+      await other.evaluate(
+        (id) => window.ledgerFixture.invoice(id),
+        reviewed.id,
+      )
+    ).invoice.payload?.dueDate,
+  ).toBe('2026-06-19');
 });
 
 test('serialises competing settlement and receipt reservation and rejects a late renderer after reversal', async ({

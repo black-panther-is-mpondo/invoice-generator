@@ -10,6 +10,7 @@ export type LedgerErrorCode =
   | 'not_found'
   | 'scope_mismatch'
   | 'stale_revision'
+  | 'stale_review'
   | 'stale_generation'
   | 'conflict'
   | 'duplicate_payment'
@@ -230,6 +231,35 @@ export interface InvoicePayload extends FrozenParties {
   applied?: string;
   stillDue?: string;
 }
+
+export interface ReviewedInvoiceTerms {
+  issueDate: string;
+  dueDate: string;
+  terms:
+    | { kind: 'calendar_days'; days: number }
+    | { kind: 'explicit'; dueDate: string }
+    | { kind: 'recurring'; periodDueDate: string };
+  currency: FrozenCurrency;
+  subtotal: string;
+  discount: string;
+  total: string;
+  lines: readonly (DraftLine & { total: string })[];
+  termsLine?: string;
+  stage?: FrozenStage;
+  period?: Omit<FrozenPeriod, 'id'>;
+  applied?: string;
+  stillDue?: string;
+  revisions: {
+    settings?: number;
+    project?: number;
+    plan?: number;
+    period?: { id: string; revision: number };
+  };
+}
+
+export interface InvoiceReview extends Target, Revision {
+  review: ReviewedInvoiceTerms;
+}
 export interface ReceiptInputs extends FrozenParties {
   version: 1;
   currency: FrozenCurrency;
@@ -335,7 +365,8 @@ export interface LedgerPort {
   setSequenceFloor(
     input: Command & { kind: DocumentKind; year: number; floor: number },
   ): Promise<OperationResult>;
-  reserveInvoice(input: Command & Revision & Target): Promise<OperationResult>;
+  reviewInvoice(scope: Scope, id: string): Promise<InvoiceReview>;
+  reserveInvoice(input: Command & InvoiceReview): Promise<OperationResult>;
   reserveReceipt(
     input: Command & { paymentId: string },
   ): Promise<OperationResult>;
