@@ -36,11 +36,12 @@ function base64(bytes:Uint8Array){
   return parts.join('');
 }
 function decodeBase64(value:string,length:number){
-  if(value.length!==4*Math.ceil(length/3)||! /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))failure('validation','backup base64');
+  if(value.length!==4*Math.ceil(length/3)||/[^A-Za-z0-9+/=]/.test(value)||value.slice(0,-2).includes('='))failure('validation','backup base64');
   const bytes=new Uint8Array(length);
   let offset=0;
   for(let i=0;i<value.length;i+=32768){
-    const decoded=atob(value.slice(i,i+32768));
+    let decoded:string;
+    try{decoded=atob(value.slice(i,i+32768));}catch{failure('validation','backup base64');}
     if(offset+decoded.length>length)failure('validation','backup binary length');
     for(let j=0;j<decoded.length;j++)bytes[offset++]=decoded.charCodeAt(j);
   }
@@ -224,7 +225,7 @@ export function connectBackup(ops:Operations):BackupLedger{
         assertDestination(expected,destination(current));
         if(!current||!current.settings.numberingLocked)failure('invalid_state','numbering not locked');
         const value=emptySnapshot();
-        value.businesses=[current.business];
+        value.businesses=[db.read('businesses',current.business)];
         value.document_sequences=(await db.rows('document_sequences').toArray()).map(row=>db.read('document_sequences',row));
         mergeFloors(value,[],options.floors,ops.newId,timestamp);
         for(const row of value.document_sequences)await db.put('document_sequences',row);

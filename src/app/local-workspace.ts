@@ -62,6 +62,10 @@ export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
         await import('@/infrastructure/ledger/project-workspace');
       return connectProjects(operations);
     },
+    backup: async () => {
+      const {connectBackup} = await import('@/infrastructure/ledger/backup');
+      return connectBackup(operations);
+    },
     reporting: async () => {
       const { connectReporting } =
         await import('@/infrastructure/ledger/reporting');

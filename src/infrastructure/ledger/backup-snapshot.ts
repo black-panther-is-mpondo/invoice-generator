@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import type {ZodType} from 'zod';
 import type { IndexableType } from 'dexie';
 import { BACKUP_RECORD_LIMIT } from '../../application/backup';
 import { aggregateMoney, postedAmount } from '../../domain/money';
@@ -43,7 +44,7 @@ export function decodeRecords(raw:Record<string,unknown>):Snapshot{
     if(count>BACKUP_RECORD_LIMIT)failure('validation','backup record limit');
     // Decode each row through the same schema as the live adapter.
     const target=snapshot[table] as Row<Store>[];
-    for(const row of rows)target.push(decode(schemas[table],row,'backup '+table) as Row<Store>);
+    for(const row of rows)target.push(decode(schemas[table] as ZodType<Row<Store>>,row,'backup '+table));
   }
   return snapshot;
 }
@@ -250,8 +251,9 @@ export async function validateSnapshot(snapshot:Snapshot){
   }
   // Audit/results can legitimately refer to obsolete draft content, but all
   // stored operation keys must be unique and scoped. No executable data.
+  const events=new Map(snapshot.audit_events.map(row=>[row.operationId+':'+row.phase,row]));
   for(const row of snapshot.operation_results){
-    const event=snapshot.audit_events.find(a=>a.operationId===row.operationId&&a.phase===row.phase);
+    const event=events.get(row.operationId+':'+row.phase);
     if(event&&(event.requestDigest!==row.requestDigest||canonicalJson(event.result)!==canonicalJson(row.result)))failure('corrupt_record','backup audit operation');
   }
 }

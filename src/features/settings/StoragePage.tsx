@@ -6,6 +6,7 @@ import type {
 import { useRead } from '@/features/workspace/useRead';
 import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
 import { SettingsDetail } from './SettingsPages';
+import { BackupPanel } from './BackupPanel';
 
 function size(bytes: number | undefined) {
   if (bytes === undefined) return 'Unavailable';
@@ -135,13 +136,12 @@ export function StoragePage() {
           important records.
         </p>
         <p>
-          Backup and restore are scheduled for Implementation 13. Keep a
-          separate copy of live financial records before using this development
-          build.
+          Export a private backup regularly and keep it separately from this device.
+          Backups include original PDFs and business data. They are not encrypted.
         </p>
       </section>
       <WorkspaceGate allowSetup>
-        {(workspace) => <StorageDetails workspace={workspace} />}
+        {(workspace,data) => <><StorageDetails workspace={workspace} /><BackupPanel workspace={workspace} data={data} /></>}
       </WorkspaceGate>
     </SettingsDetail>
   );
