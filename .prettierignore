@@ -1,0 +1,9 @@
+package-lock.json
+AGENTS.md
+README.md
+/docs/**/*.md
+!/docs/decisions/003-application-foundation.md
+/references/
+.agents/
+.codex/
+.aws/

@@ -1,8 +1,46 @@
 # Invoice Generator
 
-Invoice Generator is a planned responsive web application for freelancers and small businesses. Version 1.0 will create professional invoices and receipts, track manually confirmed payments, and handle deposit, final-balance and recurring billing. Financial records will stay in IndexedDB in the user's browser. PDFs can be downloaded for manual sharing.
+Invoice Generator is a responsive web application in development for freelancers and small businesses. Version 1.0 will create professional invoices and receipts, track manually confirmed payments, and handle deposit, final-balance and recurring billing. Financial records will stay in IndexedDB in the user's browser. PDFs can be downloaded for manual sharing.
 
-Implementation 01 covers the repository audit and design documentation. The application foundation follows after review.
+Implementation 02 provides the local application foundation and a temporary status screen. Implementation 03 owns the application shell, navigation and theme controls.
+
+## Local development
+
+Use Node.js 24 LTS (24.15.0 or later in the 24.x line) and npm 11.x. The package records the npm version used for this implementation. On Windows, use `npm.cmd` and `npx.cmd` if PowerShell blocks the corresponding script shims.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the development app](http://127.0.0.1:5173/). The server binds to loopback and uses a fixed port.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server. |
+| `npm run build` | Check types and write the production build to `dist/`. |
+| `npm run preview` | Serve the built app at `http://127.0.0.1:4173/`. |
+| `npm run typecheck` | Validate the app, tooling and browser tests with strict TypeScript. |
+| `npm run lint` | Run ESLint with zero warnings allowed. |
+| `npm run format` | Apply Prettier to application and tooling files. |
+| `npm run format:check` | Check formatting without writing files. |
+| `npm run test` | Run Vitest once. |
+| `npm run test:watch` | Run Vitest in watch mode. |
+| `npm run test:e2e` | Build and run the Chromium suite against an isolated production preview. |
+| `npm run check` | Check formatting, lint, run Vitest, check types and build. |
+
+For production review, run `npm run build` and then `npm run preview`. Open [the production preview](http://127.0.0.1:4173/).
+
+Install Playwright's Chromium headless shell after installing dependencies. Repeat the installation when the pinned Playwright version changes. Browser tests start and stop their own preview at `http://127.0.0.1:4174/invoice-generator/`. [Playwright browser installation](https://playwright.dev/docs/browsers)
+
+```sh
+npx playwright install chromium --only-shell
+npm run test:e2e
+```
+
+## Application structure
+
+`src/main.tsx` mounts React. `src/app/` owns composition, routes and the foundation smoke test. `src/styles/` holds Tailwind and the locally served Inter stylesheet. `tests/e2e/` exercises the built application. The layering, directory conventions and routing decision are recorded in [ADR 003](docs/decisions/003-application-foundation.md).
 
 ## Documentation
 
