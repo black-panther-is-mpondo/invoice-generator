@@ -77,8 +77,17 @@ export function LedgerProvider({
         await opening;
         if (!active || reloadRequired) return;
         refreshRef.current = refresh;
+        // Reconcile scheduled obligations, never issue documents or record payments.
+        // Keep the workspace recoverable if a reconciliation fails.
+        let reconciliationError: unknown;
+        try {
+          await workspace.reconcileOnOpen?.(() => active && !reloadRequired);
+        } catch (error) {
+          reconciliationError = error;
+        }
         await refresh();
         if (!active || reloadRequired) return;
+        if (reconciliationError) fail(reconciliationError);
         unsubscribe = workspace.observe(() => void refresh());
         window.addEventListener('focus', refresh);
       } catch (error) {

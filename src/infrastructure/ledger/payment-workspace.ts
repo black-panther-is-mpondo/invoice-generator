@@ -20,6 +20,7 @@ import { normalizedName } from './directory';
 const cursor = z.strictObject({ currencyCode: code, effectiveDate: date, id });
 const query = z.strictObject({
   projectId: id.optional(),
+  planId: id.optional(),
   currencyCode: code.optional(),
   prefix: z.string().max(65536).optional(),
   from: date.optional(),
@@ -74,6 +75,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
       ops.read(scope, receiptStores, async (businessId) => {
         const {
           projectId,
+          planId,
           currencyCode,
           prefix = '',
           from = '0001-01-01',
@@ -90,6 +92,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
         )
           failure('validation', 'payment date range or cursor');
         if (projectId) await db.getOwned('projects', projectId, businessId);
+        if (planId) await db.getOwned('recurring_plans', planId, businessId);
         const search = normalizedName(prefix);
         const items: PaymentListItem[] = [];
         let position: PaymentCursor | undefined = after;
@@ -136,6 +139,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
             )
               continue;
             const content = checkReceiptInputs(row);
+            if (planId && !content.allocations.some(allocation=>allocation.period?.planId===planId)) continue;
             if (
               projectId &&
               !content.allocations.some(

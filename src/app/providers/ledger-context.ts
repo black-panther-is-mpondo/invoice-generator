@@ -17,6 +17,7 @@ import type {
 } from '@/application/payment-workspace';
 
 import type { ProjectLedger } from '@/application/project-workspace';
+import type { RecurringLedger } from '@/application/recurring-workspace';
 
 export interface PaymentWorkspace extends PaymentLedger {
   issuance: ReturnType<typeof receiptIssuance>;
@@ -34,6 +35,8 @@ export interface LocalWorkspace {
   invoices(): Promise<InvoiceWorkspace>;
   payments(): Promise<PaymentWorkspace>;
   projects(): Promise<ProjectLedger>;
+  recurring(): Promise<RecurringLedger>;
+  reconcileOnOpen?(continueWork:()=>boolean):Promise<void>;
   observe(listener: () => void): () => void;
   estimate(): Promise<Capability<StorageEstimate>>;
   persisted(): Promise<Capability<boolean>>;

@@ -62,6 +62,16 @@ export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
         await import('@/infrastructure/ledger/project-workspace');
       return connectProjects(operations);
     },
+    recurring: async () => {
+      const {connectRecurring} = await import('@/infrastructure/ledger/recurring-workspace');
+      return connectRecurring(operations);
+    },
+    async reconcileOnOpen(continueWork) {
+      const data = await ledger.context();
+      if (!data || !continueWork()) return;
+      const {connectRecurring} = await import('@/infrastructure/ledger/recurring-workspace');
+      await connectRecurring(operations).reconcileAll({businessId:data.business.id},data.settings.generation,continueWork);
+    },
     observe(listener) {
       const subscription = liveQuery(() => ledger.context()).subscribe({
         next: listener,

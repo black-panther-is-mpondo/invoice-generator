@@ -134,13 +134,17 @@ function Detail({
   const { invoice, today } = view;
   const { payload, draft, document } = invoice;
   const ordinary = invoice.origin === 'standard' || invoice.origin === 'ad_hoc';
-  const canCorrect = invoice.origin !== 'recurring';
+  const canCorrect = true;
   const stageOrigin = draft?.input.origin;
   const projectId =
     payload?.stage?.projectId ??
     (stageOrigin?.kind === 'deposit' || stageOrigin?.kind === 'final'
       ? stageOrigin.projectId
       : undefined);
+  const recurringOrigin = draft?.input.origin;
+  const recurringPeriod = payload?.period;
+  const planId = recurringPeriod?.planId ?? (recurringOrigin?.kind === 'recurring' ? recurringOrigin.planId : undefined);
+  const periodIndex = recurringPeriod?.index ?? (recurringOrigin?.kind === 'recurring' ? recurringOrigin.periodIndex : undefined);
   const confirmCurrent =
     confirmation?.invoice.revision === invoice.revision &&
     confirmation.invoice.generation === invoice.generation &&
@@ -328,7 +332,7 @@ function Detail({
             is committed.
           </p>
         )}
-        {canCorrect &&
+        {invoice.origin !== 'recurring' &&
           invoice.state === 'issued' &&
           invoice.settlement === 'paid' && (
             <p className="text-muted-foreground">
@@ -351,6 +355,9 @@ function Detail({
             </p>
           )}
         <div className="flex flex-wrap gap-2">
+          {planId && <Link className="button button-secondary" to={'/recurring/'+planId}>View billing plan</Link>}
+          {draft && planId && periodIndex !== undefined && <Link className="button button-secondary" to={'/recurring/'+planId+'/period/'+periodIndex+'/draft/'+id}>Edit period draft</Link>}
+          {invoice.state==='issued' && planId && periodIndex!==undefined && (invoice.settlement==='open'||invoice.settlement==='overdue') && !locked && <Link className="button" to={'/receipts/plan/'+planId+'/new'} state={{periodIndices:[periodIndex]}}>Record period payment</Link>}
           {projectId && (
             <Link
               className="button button-secondary"
@@ -431,7 +438,7 @@ function Detail({
           {canCorrect &&
             (invoice.state === 'pending_pdf' ||
               (invoice.state === 'issued' &&
-                invoice.settlement !== 'paid' &&
+                (invoice.origin === 'recurring' || invoice.settlement !== 'paid') &&
                 today >= invoice.issueDate)) && (
               <button
                 type="button"
