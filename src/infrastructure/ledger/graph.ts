@@ -19,7 +19,7 @@ import type {
 } from '../../domain/settlement';
 import { canonicalJson } from './core';
 import { failure, storedDomain } from './database';
-import type { LedgerDatabase } from './database';
+import type { GraphReader } from './graph-reader';
 import { checkPeriod, scheduleOf } from './recurrence';
 import type { Row } from './schema';
 
@@ -43,7 +43,7 @@ export function equal(left: unknown, right: unknown, subject: string) {
 }
 
 export async function invoiceLines(
-  db: LedgerDatabase,
+  db: GraphReader,
   invoice: Row<'invoices'>,
   compare = true,
 ) {
@@ -112,7 +112,7 @@ export async function invoiceLines(
 }
 
 export async function invoiceDocument(
-  db: LedgerDatabase,
+  db: GraphReader,
   invoice: Row<'invoices'>,
 ) {
   if (!invoice.documentId || !invoice.payload || !invoice.dueDate)
@@ -182,7 +182,7 @@ export async function invoiceDocument(
 }
 
 export async function receiptDocument(
-  db: LedgerDatabase,
+  db: GraphReader,
   receipt: Row<'receipts'>,
   payment: Row<'payments'>,
 ) {
@@ -214,7 +214,7 @@ export async function receiptDocument(
 }
 
 export async function liveAllocation(
-  db: LedgerDatabase,
+  db: GraphReader,
   row: Row<'invoices'> | Row<'billing_periods'>,
   kind: 'invoice' | 'period',
 ) {
@@ -270,7 +270,7 @@ export async function liveAllocation(
 }
 
 export async function projectContext(
-  db: LedgerDatabase,
+  db: GraphReader,
   project: Row<'projects'>,
 ): Promise<StagedProject> {
   const currency = currencyOf(project.terms);
@@ -338,7 +338,7 @@ export async function projectContext(
 }
 
 export async function periodObligation(
-  db: LedgerDatabase,
+  db: GraphReader,
   period: Row<'billing_periods'>,
 ): Promise<PeriodObligation> {
   const plan = await db.getOwned(
@@ -391,7 +391,7 @@ export async function periodObligation(
 }
 
 export async function invoiceObligation(
-  db: LedgerDatabase,
+  db: GraphReader,
   invoice: Row<'invoices'>,
 ): Promise<InvoiceObligation> {
   if (invoice.origin.kind === 'recurring')

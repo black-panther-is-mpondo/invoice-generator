@@ -1,3 +1,4 @@
+import type { GraphReader } from './graph-reader';
 import { z } from 'zod';
 import type { FrozenPeriod, LedgerPort } from '../../application/ledger';
 import {
@@ -71,7 +72,7 @@ const pdfRequest = documentCommand.extend({
 });
 
 export async function findReceipt(
-  db: LedgerDatabase,
+  db: GraphReader,
   payment: Row<'payments'>,
 ) {
   const raw = await db
@@ -86,7 +87,7 @@ export async function findReceipt(
 }
 
 export async function findReversal(
-  db: LedgerDatabase,
+  db: GraphReader,
   payment: Row<'payments'>,
 ) {
   const raw = await db
@@ -531,6 +532,7 @@ export function documents(
     documentDate: string,
     cx: Mutation,
   ) {
+    if (cx.settings.numberingLocked) failure('invalid_state', 'numbering recovery required');
     const year = Number(documentNamespace(kind, documentDate).year);
     const previous = await readSequence(db, cx.business.id, kind, year);
     if (previous?.exhausted) failure('sequence_exhausted');
@@ -682,7 +684,7 @@ async function checkInvoiceDependencies(
 }
 
 export async function checkDocumentOwner(
-  db: LedgerDatabase,
+  db: GraphReader,
   document: Row<'documents'>,
 ) {
   if (document.kind === 'invoice') {
@@ -750,7 +752,7 @@ export async function readOriginal(
 }
 
 export async function checkReceiptLinks(
-  db: LedgerDatabase,
+  db: GraphReader,
   payment: Row<'payments'>,
 ) {
   const inputs = checkReceiptInputs(payment);

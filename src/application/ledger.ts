@@ -179,6 +179,7 @@ export interface RecordView extends Scope, Target {}
 export interface SettingsView extends RecordView, Preferences, RevisionView {
   generation: string;
   ledgerRevision: number;
+  numberingLocked?: boolean;
 }
 export interface RevisionView {
   revision: number;

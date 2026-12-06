@@ -136,6 +136,7 @@ export function profiles(
             businessId,
             generation,
             ledgerRevision,
+            numberingLocked,
             createdAt,
             revision,
           } = cx.settings;
@@ -148,6 +149,7 @@ export function profiles(
                 businessId,
                 generation,
                 ledgerRevision,
+                numberingLocked,
                 createdAt,
                 revision,
                 updatedAt: cx.timestamp,

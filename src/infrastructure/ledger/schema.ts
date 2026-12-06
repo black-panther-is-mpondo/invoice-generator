@@ -289,6 +289,9 @@ const canonical = (
 
 const phases = [
   'bootstrap',
+  'restore',
+  'recoverNumbering',
+  'legacyImport',
   'business',
   'settings',
   'logo',
@@ -653,7 +656,6 @@ export const schemas = {
         !!row.filename &&
         row.payloadVersion === 1 &&
         !!row.renderer &&
-        !row.sourceName &&
         published === Boolean(row.issuedAt && row.artifact) &&
         (published || (!row.artifact && !row.issuedAt)) &&
         (row.state === 'void') === Boolean(row.voidAt) &&
@@ -710,6 +712,7 @@ export const schemas = {
     currencyCode: code,
     generation: id,
     ledgerRevision: revision,
+    numberingLocked: z.boolean().optional(),
   }),
   document_blobs: z.strictObject({ ...scoped, blob: z.instanceof(Blob) }),
   operation_results: z.strictObject({

@@ -35,6 +35,7 @@ export function ledgerMessage(error: unknown): string {
       case 'scope_mismatch':
         return 'This record is unavailable in the current business.';
       case 'invalid_state':
+        if (error.detail === 'numbering recovery required') return 'Document numbering is locked. Reconcile the latest invoice and receipt numbers in Local storage before issuing new documents.';
         if (error.detail === 'deposit_required')
           return 'Issue and fully settle the deposit invoice before issuing the final balance.';
         if (
