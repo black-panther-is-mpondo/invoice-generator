@@ -1,36 +1,46 @@
-# Python environments, caches, and tooling
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
+# JavaScript / TypeScript build and dependency output
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+*.log
 
-# Jupyter runtime files
-.ipynb_checkpoints/
+# Browser and test artifacts
+playwright-report/
+test-results/
+playwright/.cache/
+.playwright/
 
-# Generated invoices; retain the directory in fresh clones.
-output/*
-!output/.gitkeep
-
-# Private runtime data and customer-information backups; commit examples only.
-data/business.json
-data/invoice.json
-data/staged_projects/
-data/payment_records/
-data/receipts/
-assets/logo.png
-data/private/
-data/**/*customer*
-data/**/*client*
-*.bak
-*.backup
-*~
-
-# Local secrets and environment configuration.
+# Local environment and secrets
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 secrets/
+
+# Private financial records, generated documents and backups
+/data/
+/output/
+/private/
+/backups/
+/assets/logo.png
+*.pdf
+*.bak
+*.backup
+*~
+
+# Legacy Python and notebook artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+tree.txt
+
+# Local editor / OS artifacts
+.DS_Store
+Thumbs.db
