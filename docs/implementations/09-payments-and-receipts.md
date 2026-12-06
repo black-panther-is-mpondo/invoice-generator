@@ -1,0 +1,16 @@
+# Implementation 09 — Payments and receipts
+
+Base: 90b78283be45387237aa4cd57ecf11feb43cb7c2. Read AGENTS.md and the payment/reversal sections of docs/financial-rules.md. Keep the existing exact financial engine, V2 database, PDF reference and immutable originals.
+
+ChatGPT has supplied payment queries and receipt issuance orchestration over the existing ledger and a targeted integration test suite. Review and integrate them, do not rebuild the existing financial operations. No new dependencies or schema migration are intended.
+
+## Remaining feature acceptance
+- Receipts is the payment/receipt workspace; keep six primary nav entries. List original payments with customer, exact currency amount, date, reference, receipt state and reversal status, bounded search/filter/pagination. Show compensation separately on detail with reason/date/negative amount.
+- From an eligible issued unpaid ordinary or staged invoice, allow Record payment; recurring allocations remain period-based and their selection UI belongs to 11. Standalone payment requires active customer, currency, exact positive amount, received date <= business today, method and purpose. Invoice payment is full exact amount only, with observed invoice revision and frozen currency. No partial payments or artificial zero settlement.
+- Show duplicate candidates (customer/date/amount/reference) and require explicit acknowledgement for separate transfers. Confirm exact reviewed request with stable operation key. If candidate set changes, refresh and reconfirm rather than retrying a modified request silently. Preserve dirty edits and uncertain request retry.
+- Allow confirm only or confirm and generate receipt. Payment commit survives rendering failure; navigate to durable payment detail and display pending or no receipt accurately. Generate/retry uses supplied receiptIssuance and lazy browserPdfRenderer.renderReceipt with same ledger, no new number after reservation. Reversed payment cannot generate a new receipt; issued original remains downloadable after reversal. Pending receipt voided on reversal. Confirm full reversal with reason and bounded effective date; explain this is a ledger correction, not a bank refund. Reopen valid obligations automatically through adapter.
+- Link invoice/period/project references accurately. Show original receipt download through digest-verified original and stored filename. No reconstructed originals, no fake PDF, no email/gateway.
+- Wire lazy routes and same managed workspace, update fixture factories and shell expectations. Keep UI minimal and responsive. Use existing components, accessible controls, exact amounts, useful error/retry messages. Complete code integration and correct actual defects only.
+- Run focused payment/receipt tests, relevant real Chromium flow(s) (ordinary and standalone, duplicate review, failure/reload retry, reversal and original-byte download), then npm run check once. Review a fictional receipt PDF. Report concise results and local review URL. Defer broad coverage campaigns, benchmark and full cross-browser matrix to 14. No hosted CI, main changes, merge or deployment.
+
+Preserve any existing local changes. Commit and push only implementation/09-payments-and-receipts. User visual acceptance before merge. Medium reasoning.
