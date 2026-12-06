@@ -46,7 +46,10 @@ export function LedgerProvider({
       try {
         const data = await source.ledger.context();
         if (active && !reloadRequired && current === reading) {
-          if (observedGeneration && data?.settings.generation !== observedGeneration) {
+          if (
+            observedGeneration &&
+            data?.settings.generation !== observedGeneration
+          ) {
             fail(new LedgerError('reload_required', true));
             reloadRequired = true;
             unsubscribe?.();

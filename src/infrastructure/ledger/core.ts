@@ -120,7 +120,7 @@ export class Operations {
     this.clock = options.clock ?? (() => new Date());
   }
 
-  private timestamp() {
+  timestamp() {
     const time = this.clock();
     if (!(time instanceof Date) || !Number.isFinite(time.valueOf()))
       failure('validation', 'clock');

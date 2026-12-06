@@ -84,7 +84,7 @@ const reverseSchema = commandSchema.extend({
 });
 const candidateLimit = 500;
 
-function normaliseReference(reference?: string) {
+export function normaliseReference(reference?: string) {
   return reference
     ?.normalize('NFKC')
     .trim()

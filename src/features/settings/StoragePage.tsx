@@ -136,12 +136,18 @@ export function StoragePage() {
           important records.
         </p>
         <p>
-          Export a private backup regularly and keep it separately from this device.
-          Backups include original PDFs and business data. They are not encrypted.
+          Export a private backup regularly and keep it separately from this
+          device. Backups include original PDFs and business data. They are not
+          encrypted.
         </p>
       </section>
       <WorkspaceGate allowSetup>
-        {(workspace,data) => <><StorageDetails workspace={workspace} /><BackupPanel workspace={workspace} data={data} /></>}
+        {(workspace, data) => (
+          <>
+            <StorageDetails workspace={workspace} />
+            <BackupPanel workspace={workspace} data={data} />
+          </>
+        )}
       </WorkspaceGate>
     </SettingsDetail>
   );

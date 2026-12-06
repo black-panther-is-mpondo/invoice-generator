@@ -733,10 +733,13 @@ function PaymentForm({
             result.state === 'issued'
               ? 'Payment confirmed and receipt issued.'
               : 'Payment confirmed. Check the receipt status below.';
-        } catch {
+        } catch (error) {
           // Never present a successful payment as failed merely because its receipt failed.
           notice =
-            'Payment confirmed. Receipt generation did not complete; check its status and retry here.';
+            error instanceof LedgerError &&
+            error.detail === 'numbering recovery required'
+              ? 'Payment confirmed. ' + ledgerMessage(error)
+              : 'Payment confirmed. Receipt generation did not complete. Check its status and retry here.';
         }
       }
       return () => {

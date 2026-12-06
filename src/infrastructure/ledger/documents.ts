@@ -71,10 +71,7 @@ const pdfRequest = documentCommand.extend({
   payloadVersion: z.literal(1),
 });
 
-export async function findReceipt(
-  db: GraphReader,
-  payment: Row<'payments'>,
-) {
+export async function findReceipt(db: GraphReader, payment: Row<'payments'>) {
   const raw = await db
     .rows('receipts')
     .where('paymentId')
@@ -86,10 +83,7 @@ export async function findReceipt(
   return { receipt, document };
 }
 
-export async function findReversal(
-  db: GraphReader,
-  payment: Row<'payments'>,
-) {
+export async function findReversal(db: GraphReader, payment: Row<'payments'>) {
   const raw = await db
     .rows('payments')
     .where('reversesPaymentId')
@@ -532,7 +526,8 @@ export function documents(
     documentDate: string,
     cx: Mutation,
   ) {
-    if (cx.settings.numberingLocked) failure('invalid_state', 'numbering recovery required');
+    if (cx.settings.numberingLocked)
+      failure('invalid_state', 'numbering recovery required');
     const year = Number(documentNamespace(kind, documentDate).year);
     const previous = await readSequence(db, cx.business.id, kind, year);
     if (previous?.exhausted) failure('sequence_exhausted');

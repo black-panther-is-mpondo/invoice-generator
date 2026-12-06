@@ -52,6 +52,8 @@ export function WorkspaceGate({
     );
   }
   if (status.kind === 'error') return recovery(problem);
+  if (problem instanceof LedgerError && problem.code === 'reload_required')
+    return recovery(problem);
   if (!allowSetup && !status.data)
     return problem ? recovery(problem) : <SetupLink />;
   return (
