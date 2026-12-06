@@ -16,6 +16,14 @@ Use Inter for application text with a 14–16 px starting scale for body and con
 
 Use a measured spacing scale with a 4 px base, simple outlines, generous whitespace and restrained status colours. Use visibility and spacing to group content. Keep animation limited and respect reduced motion. Use light, dark and system modes, with the selected preference persisted. Validate semantic state colours, focus indicators and form boundaries on actual backgrounds. Use compact tables and amount summaries without decorative gradients, heavy shadows or unnecessary charts.
 
+## Application shell
+
+The shell uses a 56 px header and a 232 px desktop sidebar that collapses to 64 px. Below 768 CSS px, the header menu opens a modal Radix Dialog styled as a drawer. The sidebar and drawer share the same navigation links. The current link uses a side indicator, stronger text and `aria-current="page"`. Collapsed links retain their names and show Radix tooltips on focus or hover.
+
+Page headings use 24 px on narrow layouts and 30 px on wider layouts. Section headings use 16 px, and body, labels and supporting text use 14 px. The shell uses 40 px controls and a 2 px keyboard outline. Input borders use a stronger semantic token than surface dividers. Apply Tailwind's `tabular-nums` to future amount columns and summaries.
+
+The header and Settings share a native appearance selector. A pre-render bootstrap applies the stored or system appearance before React mounts. The appearance provider responds to system changes in System mode. Appearance and desktop sidebar preferences use two interface-only local storage keys and remain usable in memory if storage is blocked.
+
 ## Navigation and screens
 
 | Primary navigation | Screens and related actions |

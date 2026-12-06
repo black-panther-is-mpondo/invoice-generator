@@ -2,7 +2,9 @@
 
 Invoice Generator is a responsive web application in development for freelancers and small businesses. Version 1.0 will create professional invoices and receipts, track manually confirmed payments, and handle deposit, final-balance and recurring billing. Financial records will stay in IndexedDB in the user's browser. PDFs can be downloaded for manual sharing.
 
-Implementation 02 provides the local application foundation and a temporary status screen. Implementation 03 owns the application shell, navigation and theme controls.
+Implementation 03 provides the application shell and six sections in this order: Overview, Invoices, Receipts, Recurring, Customers and Settings. Overview opens at the root. The desktop sidebar can collapse to icons. At widths below 768 CSS px, the header menu opens a navigation drawer with the same sections.
+
+Choose Light, Dark or System in the header or in Settings. System follows the device appearance and is the default. The browser saves the appearance and desktop sidebar preferences for the current origin. The section pages provide the structure for future financial workflows.
 
 ## Local development
 
@@ -40,7 +42,7 @@ npm run test:e2e
 
 ## Application structure
 
-`src/main.tsx` mounts React. `src/app/` owns composition, routes and the foundation smoke test. `src/styles/` holds Tailwind and the locally served Inter stylesheet. `tests/e2e/` exercises the built application. The layering, directory conventions and routing decision are recorded in [ADR 003](docs/decisions/003-application-foundation.md).
+`src/main.tsx` mounts React. `src/app/` owns composition, nested hash routes, the shared shell and the appearance provider. `src/components/` holds layout and UI components, and `src/features/` holds section views with dedicated content. `src/styles/` holds semantic tokens, Tailwind and the locally served Inter stylesheet. `tests/e2e/` exercises the built shell and hash routes under the repository subpath. See the [application design system](docs/design-system.md) and [ADR 003](docs/decisions/003-application-foundation.md).
 
 ## Documentation
 
@@ -56,6 +58,7 @@ npm run test:e2e
 | [PDF specification](docs/pdf-specification.md) | Source Sans 3, A4 geometry, rendering and acceptance |
 | [Testing strategy](docs/testing-strategy.md) | Correctness, browser verification and performance targets |
 | [Implementation roadmap](docs/implementation-roadmap.md) | Milestones, acceptance gates and open decisions |
+| [Implementation 03 specification](docs/implementations/03-design-system-and-application-shell.md) | Shell requirements and verification |
 | [Architectural decisions](docs/decisions/README.md) | Durable architecture and document lifecycle decisions |
 
 ## Legacy reference and privacy

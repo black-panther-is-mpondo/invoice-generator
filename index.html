@@ -4,6 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Invoice Generator</title>
+    <script>
+      (() => {
+        let preference;
+        try {
+          preference = localStorage.getItem('invoice-generator.appearance');
+        } catch {
+          // The system appearance still applies when storage is unavailable.
+        }
+        const systemIsDark = window.matchMedia?.(
+          '(prefers-color-scheme: dark)',
+        ).matches;
+        document.documentElement.dataset.theme =
+          preference === 'dark' || (preference !== 'light' && systemIsDark)
+            ? 'dark'
+            : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
