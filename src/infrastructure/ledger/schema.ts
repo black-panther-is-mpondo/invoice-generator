@@ -304,6 +304,7 @@ const phases = [
   'editProject',
   'cancelProject',
   'stageDraft',
+  'periodDraft',
   'plan',
   'reconcile',
   'planState',
