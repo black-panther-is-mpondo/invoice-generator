@@ -1,13 +1,18 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "vite.config.ts",
     "playwright.config.ts",
     "playwright.ledger.config.ts",
     "tests/e2e",
-    "tests/ledger-browser"
+    "tests/ledger-browser",
+    "playwright.matrix.config.ts",
+    "playwright.performance.config.ts",
+    "tests/performance"
   ]
 }

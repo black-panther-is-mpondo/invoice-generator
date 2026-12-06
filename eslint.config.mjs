@@ -23,7 +23,7 @@ export default defineConfig([
     rules: { '@typescript-eslint/consistent-type-imports': 'error' },
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'tests/e2e/**/*.ts'],
+    files: ['src/**/*.{ts,tsx}', 'tests/e2e/**/*.ts', 'tests/performance/**/*.ts', 'tests/ledger-browser/**/*.ts'],
     languageOptions: { globals: globals.browser },
   },
   {
@@ -31,7 +31,7 @@ export default defineConfig([
     extends: [react.configs.recommended, reactHooks.configs.flat.recommended],
   },
   {
-    files: ['*.config.{mjs,ts}', 'tests/e2e/**/*.ts'],
+    files: ['*.config.{mjs,ts}', 'tests/e2e/**/*.ts', 'tests/performance/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
 ]);
