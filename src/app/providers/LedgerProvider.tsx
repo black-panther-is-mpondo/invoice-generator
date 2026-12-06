@@ -16,6 +16,7 @@ export function LedgerProvider({
   const [status, setStatus] = useState<LedgerStatus>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const retryRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     let active = true;
@@ -24,6 +25,8 @@ export function LedgerProvider({
     let opening: Promise<void> | undefined;
     let unsubscribe: (() => void) | undefined;
     let reading = 0;
+    let reconciliationIssue: unknown;
+    let reconciling = false;
 
     function fail(error: unknown) {
       if (active && !reloadRequired) {
@@ -42,23 +45,38 @@ export function LedgerProvider({
       try {
         const data = await source.ledger.context();
         if (active && !reloadRequired && current === reading) {
+          const issue = reconciliationIssue;
           setStatus((previous) => {
             if (previous.kind === 'open' && previous.workspace === source) {
               const before = previous.data?.settings;
               const next = data?.settings;
               if (
-                !previous.issue &&
+                previous.issue === issue &&
                 before?.generation === next?.generation &&
                 before?.ledgerRevision === next?.ledgerRevision
               )
                 return previous;
             }
-            return { kind: 'open', workspace: source, data };
+            return { kind: 'open', workspace: source, data, issue };
           });
         }
       } catch (error) {
         if (current === reading) fail(error);
       }
+    }
+
+    async function reconcileAndRefresh() {
+      if (!active || reloadRequired || !workspace || reconciling) return;
+      reconciling = true;
+      try {
+        await workspace.reconcileOnOpen?.(() => active && !reloadRequired);
+        reconciliationIssue = undefined;
+      } catch (error) {
+        reconciliationIssue = error;
+      } finally {
+        reconciling = false;
+      }
+      await refresh();
     }
 
     void (async () => {
@@ -77,17 +95,10 @@ export function LedgerProvider({
         await opening;
         if (!active || reloadRequired) return;
         refreshRef.current = refresh;
-        // Reconcile scheduled obligations, never issue documents or record payments.
-        // Keep the workspace recoverable if a reconciliation fails.
-        let reconciliationError: unknown;
-        try {
-          await workspace.reconcileOnOpen?.(() => active && !reloadRequired);
-        } catch (error) {
-          reconciliationError = error;
-        }
-        await refresh();
+        retryRef.current = () =>
+          reconciliationIssue ? reconcileAndRefresh() : refresh();
+        await reconcileAndRefresh();
         if (!active || reloadRequired) return;
-        if (reconciliationError) fail(reconciliationError);
         unsubscribe = workspace.observe(() => void refresh());
         window.addEventListener('focus', refresh);
       } catch (error) {
@@ -98,6 +109,7 @@ export function LedgerProvider({
     return () => {
       active = false;
       refreshRef.current = async () => {};
+      retryRef.current = async () => {};
       unsubscribe?.();
       window.removeEventListener('focus', refresh);
       const port = workspace?.ledger;
@@ -116,7 +128,7 @@ export function LedgerProvider({
         status,
         retry() {
           if (status.kind === 'open') {
-            void refreshRef.current();
+            void retryRef.current();
             return;
           }
           setStatus({ kind: 'loading' });

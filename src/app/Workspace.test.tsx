@@ -42,6 +42,28 @@ function appearance() {
   );
 }
 
+it('keeps an app-open reconciliation failure visible until reconciliation is retried', async () => {
+  const { workspace, broadcast } = testWorkspace();
+  await workspace.ledger.open();
+  await workspace.ledger.bootstrap({ profile: fixtureProfile });
+  const reconcile = vi
+    .fn<NonNullable<typeof workspace.reconcileOnOpen>>()
+    .mockRejectedValueOnce(new LedgerError('storage_unavailable'))
+    .mockResolvedValue(undefined);
+  workspace.reconcileOnOpen = reconcile;
+
+  render(<App router={testRouter()} workspaceFactory={() => workspace} />);
+  const retry = await screen.findByRole('button', {
+    name: 'Retry opening local storage',
+  });
+  await act(async () => broadcast());
+  expect(retry.isConnected).toBe(true);
+  expect(reconcile).toHaveBeenCalledTimes(1);
+  fireEvent.click(retry);
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  expect(reconcile).toHaveBeenCalledTimes(2);
+});
+
 it('does not bootstrap on read and retains the chosen interface preference on explicit setup', async () => {
   const { workspace } = testWorkspace();
   const bootstrap = vi.spyOn(workspace.ledger, 'bootstrap');

@@ -72,7 +72,8 @@ const draftStores = [
 export function draftOperations(
   ops: Operations,
 ): Pick<LedgerPort, 'createProject' | 'saveDraft' | 'duplicateDraft'> &
-  Pick<ProjectLedger, 'saveStageDraft'> & Pick<RecurringLedger, 'savePeriodDraft'> {
+  Pick<ProjectLedger, 'saveStageDraft'> &
+  Pick<RecurringLedger, 'savePeriodDraft'> {
   const { db } = ops;
   return {
     createProject: (input) =>
@@ -111,41 +112,81 @@ export function draftOperations(
       ops.write(
         'periodDraft',
         commandSchema.extend({
-          planId: id, index, ...expected, issueDate: date, notes: text.optional(),
-          period: record.optional(), record: record.optional(),
+          planId: id,
+          index,
+          ...expected,
+          issueDate: date,
+          notes: text.optional(),
+          period: record.optional(),
+          record: record.optional(),
         }),
         input,
         draftStores,
         async (request, cx) => {
-          const plan = await db.getOwned('recurring_plans', request.planId, cx.business.id);
+          const plan = await db.getOwned(
+            'recurring_plans',
+            request.planId,
+            cx.business.id,
+          );
           checkRevision(plan, request.expectedRevision);
           const period = await selectPeriod(db, plan, request.index);
           if ('state' in period) {
             if (request.period) {
-              if (period.id !== request.period.id) failure('stale_revision', 'period identity');
+              if (period.id !== request.period.id)
+                failure('stale_revision', 'period identity');
               checkRevision(period, request.period.expectedRevision);
-            } else if (period.revision !== 0) failure('stale_revision', 'period requires review');
+            } else if (period.revision !== 0)
+              failure('stale_revision', 'period requires review');
             recurringInvoiceCharge(await periodObligation(db, period));
-          } else if (request.period) failure('stale_revision', 'period identity');
-          const before = request.record && await db.getOwned('invoices', request.record.id, cx.business.id);
+          } else if (request.period)
+            failure('stale_revision', 'period identity');
+          const before =
+            request.record &&
+            (await db.getOwned('invoices', request.record.id, cx.business.id));
           if (before && request.record) {
             checkRevision(before, request.record.expectedRevision);
-            if (before.state !== 'draft' || before.origin.kind !== 'recurring' ||
-                before.origin.planId !== plan.id || before.origin.periodIndex !== request.index)
+            if (
+              before.state !== 'draft' ||
+              before.origin.kind !== 'recurring' ||
+              before.origin.planId !== plan.id ||
+              before.origin.periodIndex !== request.index
+            )
               failure('invalid_state', 'period draft relationship');
           } else {
-            const existing = await db.rows('invoices').where('[businessId+customerId]')
-              .equals([cx.business.id, plan.customerId]).filter((row) => row.state === 'draft' &&
-                row.origin.kind === 'recurring' && row.origin.planId === plan.id &&
-                row.origin.periodIndex === request.index).first();
+            const existing = await db
+              .rows('invoices')
+              .where('[businessId+customerId]')
+              .equals([cx.business.id, plan.customerId])
+              .filter(
+                (row) =>
+                  row.state === 'draft' &&
+                  row.origin.kind === 'recurring' &&
+                  row.origin.planId === plan.id &&
+                  row.origin.periodIndex === request.index,
+              )
+              .first();
             if (existing) failure('conflict', 'period draft already exists');
           }
-          const result = await writeDraft({
-            customerId: plan.customerId, currencyCode: plan.schedule.currency.code,
-            origin: {kind: 'recurring', planId: plan.id, periodIndex: request.index},
-            lines: [], discount: {kind: 'none'}, issueDate: request.issueDate, notes: request.notes,
-          }, cx, before, undefined, plan.schedule.currency);
-          return {subject:'invoice', result:{id:result}};
+          const result = await writeDraft(
+            {
+              customerId: plan.customerId,
+              currencyCode: plan.schedule.currency.code,
+              origin: {
+                kind: 'recurring',
+                planId: plan.id,
+                periodIndex: request.index,
+              },
+              lines: [],
+              discount: { kind: 'none' },
+              issueDate: request.issueDate,
+              notes: request.notes,
+            },
+            cx,
+            before,
+            undefined,
+            plan.schedule.currency,
+          );
+          return { subject: 'invoice', result: { id: result } };
         },
       ),
     saveStageDraft: (input) =>

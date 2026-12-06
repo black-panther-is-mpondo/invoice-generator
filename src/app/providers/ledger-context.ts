@@ -36,7 +36,7 @@ export interface LocalWorkspace {
   payments(): Promise<PaymentWorkspace>;
   projects(): Promise<ProjectLedger>;
   recurring(): Promise<RecurringLedger>;
-  reconcileOnOpen?(continueWork:()=>boolean):Promise<void>;
+  reconcileOnOpen?(continueWork: () => boolean): Promise<void>;
   observe(listener: () => void): () => void;
   estimate(): Promise<Capability<StorageEstimate>>;
   persisted(): Promise<Capability<boolean>>;

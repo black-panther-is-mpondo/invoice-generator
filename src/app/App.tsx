@@ -72,7 +72,9 @@ const InvoiceEditorPage = lazy(
 
 const PaymentPages = lazy(() => import('@/features/payments/PaymentPages'));
 const ProjectPages = lazy(() => import('@/features/projects/ProjectPages'));
-const RecurringPages = lazy(() => import('@/features/recurring/RecurringPages'));
+const RecurringPages = lazy(
+  () => import('@/features/recurring/RecurringPages'),
+);
 
 export function createAppRouter() {
   return createHashRouter(
@@ -80,7 +82,12 @@ export function createAppRouter() {
       <Route element={<AppShell />}>
         {sections
           .slice(0, 4)
-          .filter(({ path }) => path !== '/invoices' && path !== '/receipts' && path !== '/recurring')
+          .filter(
+            ({ path }) =>
+              path !== '/invoices' &&
+              path !== '/receipts' &&
+              path !== '/recurring',
+          )
           .map((section) => (
             <Route
               key={section.path}
@@ -139,8 +146,14 @@ export function createAppRouter() {
           <Route index element={<RecurringPages mode="list" />} />
           <Route path="new" element={<RecurringPages mode="new" />} />
           <Route path=":planId" element={<RecurringPages mode="detail" />} />
-          <Route path=":planId/period/:index/draft" element={<RecurringPages mode="draft" />} />
-          <Route path=":planId/period/:index/draft/:draftId" element={<RecurringPages mode="draft" />} />
+          <Route
+            path=":planId/period/:index/draft"
+            element={<RecurringPages mode="draft" />}
+          />
+          <Route
+            path=":planId/period/:index/draft/:draftId"
+            element={<RecurringPages mode="draft" />}
+          />
         </Route>
         <Route path="receipts">
           <Route index element={<PaymentPages mode="list" />} />
@@ -148,7 +161,10 @@ export function createAppRouter() {
           <Route path="new/:invoiceId" element={<PaymentPages mode="new" />} />
           <Route path=":paymentId" element={<PaymentPages mode="detail" />} />
           <Route path="plan/:planId" element={<PaymentPages mode="list" />} />
-          <Route path="plan/:planId/new" element={<PaymentPages mode="new" />} />
+          <Route
+            path="plan/:planId/new"
+            element={<PaymentPages mode="new" />}
+          />
           <Route
             path="project/:projectId"
             element={<PaymentPages mode="list" />}

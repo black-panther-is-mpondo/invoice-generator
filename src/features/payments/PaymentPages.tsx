@@ -60,7 +60,9 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
         mode === 'list'
           ? projectId
             ? 'Project payments and receipts'
-            : planId ? 'Recurring payments and receipts' : 'Receipts'
+            : planId
+              ? 'Recurring payments and receipts'
+              : 'Receipts'
           : mode === 'new'
             ? 'Record payment'
             : 'Payment details'
@@ -72,8 +74,12 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
                 label: 'Back to project',
                 to: '/invoices/projects/' + projectId,
               }
-            : planId ? {label:'Back to plan',to:'/recurring/'+planId} : undefined
-          : planId ? {label:'Back to plan',to:'/recurring/'+planId} : { label: 'Back to receipts', to: '/receipts' }
+            : planId
+              ? { label: 'Back to plan', to: '/recurring/' + planId }
+              : undefined
+          : planId
+            ? { label: 'Back to plan', to: '/recurring/' + planId }
+            : { label: 'Back to receipts', to: '/receipts' }
       }
       action={
         mode === 'list' && !projectId && !planId ? (
@@ -149,7 +155,7 @@ function PaymentList({
   data,
   projectId,
   planId,
-}: Props & { projectId?: string; planId?:string }) {
+}: Props & { projectId?: string; planId?: string }) {
   const [query, setQuery] = useState<PaymentQuery>({});
   const [pagination, setPagination] = useState<{
     revision: number;
@@ -169,7 +175,10 @@ function PaymentList({
     void generation;
     void ledgerRevision;
     void attempt;
-    return ledger.listPayments({ businessId }, { ...query, projectId, planId, after });
+    return ledger.listPayments(
+      { businessId },
+      { ...query, projectId, planId, after },
+    );
   }, [
     ledger,
     businessId,
@@ -353,7 +362,7 @@ function eligible(invoice: InvoiceDetail | undefined) {
   );
 }
 
-function LoadForm(props: Props & { invoiceId?: string; planId?:string }) {
+function LoadForm(props: Props & { invoiceId?: string; planId?: string }) {
   const { ledger, data, invoiceId, planId, workspace } = props;
   const location = useLocation();
   const indices: unknown = location.state?.periodIndices;
@@ -368,12 +377,30 @@ function LoadForm(props: Props & { invoiceId?: string; planId?:string }) {
     const today = await ledger.invoiceToday(scope);
     return {
       today,
-      periods: planId ? await (await workspace.recurring()).reviewPeriodPayment(scope,planId,Array.isArray(indices)?indices:[]) : undefined,
+      periods: planId
+        ? await (
+            await workspace.recurring()
+          ).reviewPeriodPayment(
+            scope,
+            planId,
+            Array.isArray(indices) ? indices : [],
+          )
+        : undefined,
       invoice: invoiceId
         ? await ledger.invoiceDetail(scope, invoiceId)
         : undefined,
     };
-  }, [ledger, businessId, generation, ledgerRevision, invoiceId, planId, indices, workspace, attempt]);
+  }, [
+    ledger,
+    businessId,
+    generation,
+    ledgerRevision,
+    invoiceId,
+    planId,
+    indices,
+    workspace,
+    attempt,
+  ]);
   const { state, previous } = useRead(read);
   const value = state.kind === 'ready' ? state.value : previous;
   return (
@@ -517,8 +544,8 @@ function PaymentForm({
 }: Props & {
   invoiceId?: string;
   invoice?: InvoiceDetail;
-  planId?:string;
-  periods?:PeriodPaymentReview;
+  planId?: string;
+  periods?: PeriodPaymentReview;
   today: string;
   fresh: boolean;
 }) {
@@ -561,18 +588,23 @@ function PaymentForm({
   );
   useBeforeUnload(dirty || busy);
   const allowed = planId ? Boolean(periods) : !invoiceId || eligible(invoice);
-  const currency =
-    periods ? readFrozenCurrency(periods.currency) : invoiceId && invoice
+  const currency = periods
+    ? readFrozenCurrency(periods.currency)
+    : invoiceId && invoice
       ? readFrozenCurrency(invoice.currency)
       : getCurrency(currencyCode);
-  const customerName = periods ? periods.customerName : invoiceId
-    ? (invoice?.customerName ?? '')
-    : (customer?.name ?? '');
+  const customerName = periods
+    ? periods.customerName
+    : invoiceId
+      ? (invoice?.customerName ?? '')
+      : (customer?.name ?? '');
   const current =
     fresh &&
     allowed &&
     review?.input.generation === data.settings.generation &&
-    (!planId || (periods && JSON.stringify(periods) === JSON.stringify(review.periods))) &&
+    (!planId ||
+      (periods &&
+        JSON.stringify(periods) === JSON.stringify(review.periods))) &&
     (!invoiceId ||
       (review.input.allocation.kind === 'allocated' &&
         review.input.allocation.targets[0]?.kind === 'invoice' &&
@@ -587,10 +619,16 @@ function PaymentForm({
     let input: ConfirmPayment;
     try {
       const receivedDate = paymentReceivedDate(date, today);
-      const customerId = periods ? periods.customerId : invoiceId
-        ? invoice?.payload?.customer.id
-        : customer?.id;
-      if (!customerId || !method.trim() || (!invoiceId && !planId && !purpose.trim())) {
+      const customerId = periods
+        ? periods.customerId
+        : invoiceId
+          ? invoice?.payload?.customer.id
+          : customer?.id;
+      if (
+        !customerId ||
+        !method.trim() ||
+        (!invoiceId && !planId && !purpose.trim())
+      ) {
         setFeedback(
           'Choose a customer and enter a payment method and purpose where required.',
         );
@@ -611,8 +649,9 @@ function PaymentForm({
         method: method.trim(),
         reference: reference.trim() || undefined,
         confirmed: true,
-        allocation:
-          periods ? {kind:'allocated',targets:[...periods.targets]} : invoiceId && invoice
+        allocation: periods
+          ? { kind: 'allocated', targets: [...periods.targets] }
+          : invoiceId && invoice
             ? {
                 kind: 'allocated',
                 targets: [
@@ -703,7 +742,8 @@ function PaymentForm({
     <div className="max-w-2xl space-y-4">
       {!allowed && (
         <p role="alert">
-          The selected obligation is unavailable. Recurring invoices are settled through their billing periods.
+          The selected obligation is unavailable. Recurring invoices are settled
+          through their billing periods.
         </p>
       )}
       <form className="sheet space-y-4" onSubmit={prepare}>
@@ -712,9 +752,20 @@ function PaymentForm({
             <div className="space-y-2">
               <p className="font-medium">{periods.customerName}</p>
               <p>{periods.description}</p>
-              <PeriodAllocationList review={periods} locale={data.settings.locale}/>
-              <p className="text-lg font-semibold">{invoiceMoney(periods.amount,periods.currency,data.settings.locale)}</p>
-              <p className="text-sm text-muted-foreground">Settle the selected whole periods in one payment.</p>
+              <PeriodAllocationList
+                review={periods}
+                locale={data.settings.locale}
+              />
+              <p className="text-lg font-semibold">
+                {invoiceMoney(
+                  periods.amount,
+                  periods.currency,
+                  data.settings.locale,
+                )}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Settle the selected whole periods in one payment.
+              </p>
             </div>
           ) : invoiceId && invoice ? (
             <div>
@@ -862,7 +913,12 @@ function PaymentForm({
               <p>Purpose: {review.input.allocation.purpose}</p>
             )}
             {invoice?.identifier && <p>Invoice: {invoice.identifier}</p>}
-            {review.periods && <PeriodAllocationList review={review.periods} locale={data.settings.locale} />}
+            {review.periods && (
+              <PeriodAllocationList
+                review={review.periods}
+                locale={data.settings.locale}
+              />
+            )}
             {review.candidates.length > 0 && (
               <div className="space-y-2 border border-border rounded-md p-3">
                 <p className="font-semibold">Possible duplicate payments</p>
@@ -963,13 +1019,30 @@ function PaymentForm({
   );
 }
 
-function PeriodAllocationList({review,locale}:{review:PeriodPaymentReview;locale:string}) {
-  return <ul className="divide-y divide-border rounded-md border border-border p-2">
-    {review.periods.map(period=><li key={period.index} className="flex flex-wrap justify-between gap-2 py-2">
-      <span>{period.start} – {addDays(period.endExclusive,-1)}</span>
-      <span className="tabular-nums [overflow-wrap:anywhere]">{invoiceMoney(period.amount,review.currency,locale)}</span>
-    </li>)}
-  </ul>;
+function PeriodAllocationList({
+  review,
+  locale,
+}: {
+  review: PeriodPaymentReview;
+  locale: string;
+}) {
+  return (
+    <ul className="divide-y divide-border rounded-md border border-border p-2">
+      {review.periods.map((period) => (
+        <li
+          key={period.index}
+          className="flex flex-wrap justify-between gap-2 py-2"
+        >
+          <span>
+            {period.start} – {addDays(period.endExclusive, -1)}
+          </span>
+          <span className="tabular-nums [overflow-wrap:anywhere]">
+            {invoiceMoney(period.amount, review.currency, locale)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function receiptNotice(result: ReceiptResult) {
@@ -1154,7 +1227,12 @@ function PaymentRecord({ ledger, data, id }: Props & { id: string }) {
             ) : (
               allocation.period && (
                 <>
-                  <Link className="text-link" to={'/recurring/'+allocation.period.planId}>{allocation.period.description}</Link>
+                  <Link
+                    className="text-link"
+                    to={'/recurring/' + allocation.period.planId}
+                  >
+                    {allocation.period.description}
+                  </Link>
                   <p>
                     Billing period {allocation.period.start} to{' '}
                     {addDays(allocation.period.endExclusive, -1)}

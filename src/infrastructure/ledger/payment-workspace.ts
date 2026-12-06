@@ -139,7 +139,13 @@ export function connectPayments(ops: Operations): PaymentLedger {
             )
               continue;
             const content = checkReceiptInputs(row);
-            if (planId && !content.allocations.some(allocation=>allocation.period?.planId===planId)) continue;
+            if (
+              planId &&
+              !content.allocations.some(
+                (allocation) => allocation.period?.planId === planId,
+              )
+            )
+              continue;
             if (
               projectId &&
               !content.allocations.some(
