@@ -28,6 +28,7 @@ import type { Row } from './schema';
 const cursor = z.strictObject({ issueDate: date, id });
 const query = z.strictObject({
   planId: id.optional(),
+  customerId: id.optional(),
   prefix: z.string().max(65536).optional(),
   state: z
     .enum([
@@ -216,6 +217,7 @@ export function invoiceOperations(
         async (businessId, { business, settings }) => {
           const {
             planId,
+            customerId,
             prefix = '',
             state,
             currencyCode,
@@ -231,6 +233,7 @@ export function invoiceOperations(
           )
             failure('validation', 'invoice date range or cursor');
           if (planId) await db.getOwned('recurring_plans', planId, businessId);
+          if(customerId)await db.getOwned('customers',customerId,businessId);
           const descending = order === 'newest';
           const search = normalizedName(prefix);
           const today = ops.today(business.timezone);
@@ -268,6 +271,7 @@ export function invoiceOperations(
             const customers = new Map<string, Row<'customers'>>();
             for (const raw of batch) {
               const row = db.owned('invoices', raw, businessId);
+              if(customerId&&row.customerId!==customerId)continue;
               if (
                 planId &&
                 (row.origin.kind !== 'recurring' ||

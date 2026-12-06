@@ -53,7 +53,7 @@ type Props = {
 type Mode = 'list' | 'new' | 'detail';
 
 export default function PaymentPages({ mode }: { mode: Mode }) {
-  const { invoiceId, paymentId, projectId, planId } = useParams();
+  const { invoiceId, paymentId, projectId, planId, customerId } = useParams();
   return (
     <InvoicePage
       title={
@@ -62,7 +62,7 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
             ? 'Project payments and receipts'
             : planId
               ? 'Recurring payments and receipts'
-              : 'Receipts'
+              : customerId?'Customer payments and receipts':'Receipts'
           : mode === 'new'
             ? 'Record payment'
             : 'Payment details'
@@ -76,13 +76,13 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
               }
             : planId
               ? { label: 'Back to plan', to: '/recurring/' + planId }
-              : undefined
+              : customerId?{label:'Back to customer billing',to:'/customers/'+customerId+'/billing'}:undefined
           : planId
             ? { label: 'Back to plan', to: '/recurring/' + planId }
             : { label: 'Back to receipts', to: '/receipts' }
       }
       action={
-        mode === 'list' && !projectId && !planId ? (
+        mode === 'list' && !projectId && !planId && !customerId ? (
           <Link className="button" to="/receipts/new">
             Standalone payment
           </Link>
@@ -96,10 +96,11 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
               {(props) =>
                 mode === 'list' ? (
                   <PaymentList
-                    key={projectId ?? planId ?? 'all'}
+                    key={projectId ?? planId ?? customerId ?? 'all'}
                     {...props}
                     projectId={projectId}
                     planId={planId}
+                    customerId={customerId}
                   />
                 ) : mode === 'new' ? (
                   <LoadForm
@@ -155,7 +156,8 @@ function PaymentList({
   data,
   projectId,
   planId,
-}: Props & { projectId?: string; planId?: string }) {
+  customerId,
+}: Props & { projectId?: string; planId?: string;customerId?:string }) {
   const [query, setQuery] = useState<PaymentQuery>({});
   const [pagination, setPagination] = useState<{
     revision: number;
@@ -177,7 +179,7 @@ function PaymentList({
     void attempt;
     return ledger.listPayments(
       { businessId },
-      { ...query, projectId, planId, after },
+      { ...query, projectId, planId, customerId, after },
     );
   }, [
     ledger,
@@ -189,6 +191,7 @@ function PaymentList({
     after,
     projectId,
     planId,
+    customerId,
   ]);
   const { state } = useRead(read);
   const cursors =

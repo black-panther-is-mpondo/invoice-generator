@@ -29,6 +29,7 @@ export interface PaymentCursor {
 }
 
 export interface PaymentQuery {
+  customerId?: string;
   projectId?: string;
   planId?: string;
   currencyCode?: string;

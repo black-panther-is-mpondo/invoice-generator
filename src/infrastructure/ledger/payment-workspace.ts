@@ -20,6 +20,7 @@ import { normalizedName } from './directory';
 const cursor = z.strictObject({ currencyCode: code, effectiveDate: date, id });
 const query = z.strictObject({
   projectId: id.optional(),
+  customerId: id.optional(),
   planId: id.optional(),
   currencyCode: code.optional(),
   prefix: z.string().max(65536).optional(),
@@ -75,6 +76,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
       ops.read(scope, receiptStores, async (businessId) => {
         const {
           projectId,
+          customerId,
           planId,
           currencyCode,
           prefix = '',
@@ -92,6 +94,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
         )
           failure('validation', 'payment date range or cursor');
         if (projectId) await db.getOwned('projects', projectId, businessId);
+        if(customerId)await db.getOwned('customers',customerId,businessId);
         if (planId) await db.getOwned('recurring_plans', planId, businessId);
         const search = normalizedName(prefix);
         const items: PaymentListItem[] = [];
@@ -132,6 +135,7 @@ export function connectPayments(ops: Operations): PaymentLedger {
             .toArray();
           for (const raw of batch) {
             const row = db.owned('payments', raw, businessId);
+            if(customerId&&row.customerId!==customerId)continue;
             if (
               row.kind === 'reversal' ||
               row.effectiveDate < from ||

@@ -179,17 +179,17 @@ export function InvoiceStatus({ invoice }: { invoice: InvoiceListItem }) {
 
 export function InvoiceListPage() {
   const { status } = useWorkspace();
-  const { planId } = useParams();
+  const { planId,customerId } = useParams();
   return (
     <InvoicePage
-      title={planId ? 'Plan invoices' : 'Invoices'}
+      title={customerId?'Customer invoices':planId ? 'Plan invoices' : 'Invoices'}
       back={
         planId
           ? { label: 'Back to plan', to: '/recurring/' + planId }
-          : undefined
+          : customerId?{label:'Back to customer billing',to:'/customers/'+customerId+'/billing'}:undefined
       }
       action={
-        !planId &&
+        !planId && !customerId &&
         status.kind === 'open' &&
         status.data && (
           <div className="flex flex-wrap gap-2">
@@ -207,10 +207,11 @@ export function InvoiceListPage() {
       <InvoiceAccess>
         {(ledger, _, data) => (
           <InvoiceList
-            key={planId ?? 'all'}
+            key={planId ?? customerId ?? 'all'}
             ledger={ledger}
             data={data}
             planId={planId}
+            customerId={customerId}
           />
         )}
       </InvoiceAccess>
@@ -222,10 +223,12 @@ function InvoiceList({
   ledger,
   data,
   planId,
+  customerId,
 }: {
   ledger: InvoiceWorkspace;
   data: LedgerContext;
   planId?: string;
+  customerId?:string;
 }) {
   const { query, update } = use(InvoiceFiltersContext)!;
   const revision = data.settings.ledgerRevision;
@@ -250,7 +253,7 @@ function InvoiceList({
     void attempt;
     return ledger.listInvoices(
       { businessId },
-      { ...query, planId, after: cursors?.at(-1) },
+      { ...query, planId, customerId, after: cursors?.at(-1) },
     );
   }, [
     ledger,
@@ -261,6 +264,7 @@ function InvoiceList({
     generation,
     attempt,
     planId,
+    customerId,
   ]);
   const { state } = useRead(read);
   const filtered = Boolean(

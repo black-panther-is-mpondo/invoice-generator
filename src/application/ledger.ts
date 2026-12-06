@@ -332,6 +332,7 @@ export interface InvoiceCursor extends Target {
   issueDate: string;
 }
 export interface InvoiceQuery {
+  customerId?: string;
   planId?: string;
   prefix?: string;
   state?: InvoiceState | InvoiceSettlement;
