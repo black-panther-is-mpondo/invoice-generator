@@ -280,6 +280,7 @@ function PlanRecord({ledger,data,plan,fresh,reload}:Props&{plan:PlanDetail;fresh
       <div className="flex flex-wrap gap-2">
         <button className="button button-secondary" disabled={!allowed} onClick={()=>reconcile()}>Reconcile periods</button>
         <Link className="button button-secondary" to={'/receipts/plan/'+plan.id}>Payments and receipts</Link>
+        <Link className="button button-secondary" to={'/invoices/plan/'+plan.id}>Invoice history</Link>
         {plan.state==='active'&&<button className="button button-secondary" disabled={!allowed} onClick={()=>reconcile('paused')}>Pause plan</button>}
         {plan.state==='paused'&&<button className="button button-secondary" disabled={!allowed} onClick={()=>reconcile('active')}>Resume plan</button>}
         {plan.state!=='cancelled'&&<button className="button button-secondary" disabled={!allowed} onClick={()=>reconcile('cancelled')}>Cancel plan</button>}

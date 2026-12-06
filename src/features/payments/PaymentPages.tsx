@@ -703,8 +703,7 @@ function PaymentForm({
     <div className="max-w-2xl space-y-4">
       {!allowed && (
         <p role="alert">
-          This invoice is not an eligible unpaid obligation. Recurring invoices
-          are settled through their billing periods.
+          The selected obligation is unavailable. Recurring invoices are settled through their billing periods.
         </p>
       )}
       <form className="sheet space-y-4" onSubmit={prepare}>
@@ -1155,7 +1154,7 @@ function PaymentRecord({ ledger, data, id }: Props & { id: string }) {
             ) : (
               allocation.period && (
                 <>
-                  <p>{allocation.period.description}</p>
+                  <Link className="text-link" to={'/recurring/'+allocation.period.planId}>{allocation.period.description}</Link>
                   <p>
                     Billing period {allocation.period.start} to{' '}
                     {addDays(allocation.period.endExclusive, -1)}

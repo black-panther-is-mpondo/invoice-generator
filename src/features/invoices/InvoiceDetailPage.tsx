@@ -134,7 +134,6 @@ function Detail({
   const { invoice, today } = view;
   const { payload, draft, document } = invoice;
   const ordinary = invoice.origin === 'standard' || invoice.origin === 'ad_hoc';
-  const canCorrect = true;
   const stageOrigin = draft?.input.origin;
   const projectId =
     payload?.stage?.projectId ??
@@ -340,9 +339,8 @@ function Detail({
               the payments and receipts workspace to record a correction.
             </p>
           )}
-        {canCorrect &&
-          invoice.state === 'issued' &&
-          invoice.settlement !== 'paid' &&
+        {invoice.state === 'issued' &&
+          (invoice.origin === 'recurring' || invoice.settlement !== 'paid') &&
           today < invoice.issueDate && (
             <p className="text-muted-foreground">
               You can cancel this invoice on or after its issue date.
@@ -435,8 +433,7 @@ function Detail({
               Retry PDF
             </button>
           )}
-          {canCorrect &&
-            (invoice.state === 'pending_pdf' ||
+          {(invoice.state === 'pending_pdf' ||
               (invoice.state === 'issued' &&
                 (invoice.origin === 'recurring' || invoice.settlement !== 'paid') &&
                 today >= invoice.issueDate)) && (
@@ -618,7 +615,7 @@ function Detail({
           description={
             confirmation.invoice.state === 'pending_pdf'
               ? 'The reserved number stays in invoice history and cannot be reused.'
-              : `The number and original PDF stay in history. Effective date ${confirmation.date}.`
+              : `The number and original PDF stay in history. Effective date ${confirmation.date}.${confirmation.invoice.origin === 'recurring' ? ' Cancelling this invoice does not cancel its billing period or reverse any payment.' : ''}`
           }
           close={() => setConfirmation(undefined)}
           safeLabel="Keep invoice"

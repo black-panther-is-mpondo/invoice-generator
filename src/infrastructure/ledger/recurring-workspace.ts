@@ -138,9 +138,11 @@ export function connectRecurring(ops:Operations):RecurringLedger {
       const today=ops.today(business.timezone);
       const items:PeriodItem[]=[];
       let nextIndex:number|undefined;
+      const lastMaterialised=plan.state==='active'?undefined:await db.rows('billing_periods').where('[planId+index]').between([plan.id,Dexie.minKey],[plan.id,Dexie.maxKey],true,true).last();
       for(let i=start;i<=Math.min(start+PAGE,MAX_RECURRING_PERIODS);i++){
         const definition=materialisedPeriodDefinition(schedule,i);
         if(!definition)break;
+        if(plan.state!=='active'&&definition.start>today&&i>(lastMaterialised?.index??-1))break;
         if(i===start+PAGE){nextIndex=i;break;}
         const existing=await db.rows('billing_periods').where('[planId+index]').equals([plan.id,i]).first();
         if(existing)checkPeriod(db.owned('billing_periods',existing,businessId),plan,schedule);

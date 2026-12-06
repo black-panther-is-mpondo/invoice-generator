@@ -113,6 +113,7 @@ export function createAppRouter() {
         >
           <Route index element={<InvoiceListPage />} />
           <Route path="new" element={<InvoiceEditorPage />} />
+          <Route path="plan/:planId" element={<InvoiceListPage />} />
           <Route path="projects" element={<ProjectPages mode="list" />} />
           <Route path="projects/new" element={<ProjectPages mode="new" />} />
           <Route

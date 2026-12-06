@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
-import { Link, Outlet } from 'react-router';
+import { Link, Outlet, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
 import type {
   InvoiceCursor,
@@ -179,11 +179,13 @@ export function InvoiceStatus({ invoice }: { invoice: InvoiceListItem }) {
 
 export function InvoiceListPage() {
   const { status } = useWorkspace();
+  const {planId}=useParams();
   return (
     <InvoicePage
-      title="Invoices"
+      title={planId?"Plan invoices":"Invoices"}
+      back={planId?{label:"Back to plan",to:"/recurring/"+planId}:undefined}
       action={
-        status.kind === 'open' &&
+        !planId && status.kind === 'open' &&
         status.data && (
           <div className="flex flex-wrap gap-2">
             <Link className="button button-secondary" to="/invoices/projects">
@@ -198,7 +200,7 @@ export function InvoiceListPage() {
       }
     >
       <InvoiceAccess>
-        {(ledger, _, data) => <InvoiceList ledger={ledger} data={data} />}
+        {(ledger, _, data) => <InvoiceList key={planId??'all'} ledger={ledger} data={data} planId={planId} />}
       </InvoiceAccess>
     </InvoicePage>
   );
@@ -207,9 +209,11 @@ export function InvoiceListPage() {
 function InvoiceList({
   ledger,
   data,
+  planId,
 }: {
   ledger: InvoiceWorkspace;
   data: LedgerContext;
+  planId?:string;
 }) {
   const { query, update } = use(InvoiceFiltersContext)!;
   const revision = data.settings.ledgerRevision;
@@ -234,9 +238,9 @@ function InvoiceList({
     void attempt;
     return ledger.listInvoices(
       { businessId },
-      { ...query, after: cursors?.at(-1) },
+      { ...query, planId, after: cursors?.at(-1) },
     );
-  }, [ledger, businessId, query, cursors, revision, generation, attempt]);
+  }, [ledger, businessId, query, cursors, revision, generation, attempt,planId]);
   const { state } = useRead(read);
   const filtered = Boolean(
     query.prefix ||

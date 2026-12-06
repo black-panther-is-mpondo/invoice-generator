@@ -1,0 +1,14 @@
+# Implementation 11 — Recurring billing
+
+Base: 14405be5380bc052b7b7d1f3bc6f839c7597630b. Read AGENTS.md and recurring sections of docs/financial-rules.md. Existing financial engine, V2 ledger, immutable PDF originals and receipt workflow remain authoritative.
+
+ChatGPT supplied recurring ledger queries, reconciliation on app open/request, plan and period screens, guarded invoice drafts, shared payment review with whole-period allocations, history filters and focused tests. Review, format and fix real defects. No dependency additions or physical schema migration intended; one audit phase added.
+
+Acceptance:
+- Recurring navigation: searchable plans, active customer, exact charge, weekly/monthly/quarterly/annual, original anchor clamping, optional inclusive last start and fixed-day/end-of-period due rule. No automatic emails or payments.
+- Reconcile through business today at open and on request, bounded existing atomic operations; reconcile before state changes. Keep missed periods and prepaid future materialised periods through pause/cancel. Resume on original grid. Future price changes only eligible boundaries not rewriting frozen periods. Verify stale revision/generation, app-open failure recovery and no-op reconciliation.
+- Periods: bounded pages, distinct projected/upcoming/open/overdue/paid/cancelled states. Optional invoice at exact period charge and due date; existing paid period invoice shows zero still due. Cancel/void optional invoice without cancelling obligation or payment; cancel period only after resolving live invoice and reversing settlement. Preserve history and original bytes.
+- Select multiple nonconsecutive whole periods from one plan (UI cap 100 per payment), including advance and missed payments. Review full explicit allocation list, exact summed amount, plan and period revisions, duplicate review and confirmed payment; one receipt covering actual periods, existing pending PDF recovery. Reversal reopens all eligible periods. No payment via recurring invoice ID. Verify plan-specific invoice and payment history links.
+- Run focused adapter tests (new recurring-workspace tests plus existing domain/ledger regression), add a real Chromium journey for monthly month-end, multi-period early/late receipt, optional invoice, cancellation/reversal, pause/resume and price changes. Test all cadences via existing domain coverage and creation UI as appropriate. Verify initial reconciliation and mobile layout. Run npm run check once after corrections. Inspect a fictional recurring receipt. Report actual test results, review URL and any limitations; no research spikes, broad benchmarking or coverage campaigns.
+
+Commit and push only implementation/11-recurring-billing. Do not merge or deploy. Keep report concise. Medium reasoning. User visual acceptance before merge.

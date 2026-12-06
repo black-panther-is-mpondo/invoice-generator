@@ -50,6 +50,9 @@ export function ledgerMessage(error: unknown): string {
           return 'This customer is archived. Choose an active customer to save or duplicate the draft.';
         if (error.detail === 'service availability or currency')
           return 'A linked service is archived or in another currency. Detach it or choose a compatible service.';
+        if (error.detail === 'period unavailable for payment') return 'A selected period is already paid, cancelled or awaiting its invoice PDF. Return to the plan and review your selection.';
+        if (error.detail === 'document_conflict') return 'Resolve the existing invoice before changing this billing period.';
+        if (error.detail === 'reconcile through business today before changing state') return 'Reconcile billing periods through today, then review the state change again.';
         if (error.detail === 'settlement_conflict')
           return 'Reverse the recorded payment before cancelling this invoice.';
         return 'This action is unavailable for the current record.';
