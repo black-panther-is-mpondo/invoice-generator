@@ -1,6 +1,7 @@
 import Dexie from 'dexie';
 import { z } from 'zod';
 import type { LedgerPort } from '../../application/ledger';
+import type { ProjectLedger } from '../../application/project-workspace';
 import { invoiceDueDate } from '../../domain/civil-date';
 import { getCurrency, requireSameCurrency } from '../../domain/currency';
 import {
@@ -66,7 +67,7 @@ const draftStores = [
 
 export function draftOperations(
   ops: Operations,
-): Pick<LedgerPort, 'createProject' | 'saveDraft' | 'duplicateDraft'> {
+): Pick<LedgerPort, 'createProject' | 'saveDraft' | 'duplicateDraft'> & Pick<ProjectLedger, 'saveStageDraft'> {
   const { db } = ops;
   return {
     createProject: (input) =>
@@ -99,6 +100,53 @@ export function draftOperations(
             state: 'draft',
           });
           return { subject: 'project', result: { id: identity.id } };
+        },
+      ),
+    saveStageDraft: (input) =>
+      ops.write(
+        'stageDraft',
+        commandSchema.extend({
+          projectId: id,
+          stage: z.enum(['deposit', 'final']),
+          ...expected,
+          issueDate: date,
+          terms: terms.optional(),
+          notes: text.optional(),
+          record: record.optional(),
+        }),
+        input,
+        draftStores,
+        async (request, cx) => {
+          const project = await db.getOwned('projects', request.projectId, cx.business.id);
+          checkRevision(project, request.expectedRevision);
+          const staged = await projectContext(db, project);
+          if (project.state === 'cancelled')
+            failure('invalid_state', 'cancelled project');
+          const live = request.stage === 'deposit' ? staged.depositInvoices[0] : staged.finalInvoices[0];
+          if (live) failure('invalid_state', 'stage_conflict');
+          if (request.stage === 'final' && !staged.depositInvoices[0]?.settlement)
+            failure('invalid_state', 'deposit_required');
+          const before = request.record && await db.getOwned('invoices', request.record.id, cx.business.id);
+          if (before && request.record) {
+            checkRevision(before, request.record.expectedRevision);
+            if (before.state !== 'draft' || before.projectId !== project.id || before.stage !== request.stage)
+              failure('invalid_state', 'stage draft relationship');
+          } else {
+            const existing = await db.rows('invoices').where('[projectId+stage]')
+              .equals([project.id, request.stage]).filter((row) => row.state === 'draft').first();
+            if (existing) failure('conflict', 'stage draft already exists');
+          }
+          const result = await writeDraft({
+            customerId: project.customerId,
+            currencyCode: project.terms.currency.code,
+            origin: {kind: request.stage, projectId: project.id},
+            lines: [],
+            discount: {kind: 'none'},
+            issueDate: request.issueDate,
+            terms: request.terms,
+            notes: request.notes,
+          }, cx, before);
+          return {subject: 'invoice', result: {id: result}};
         },
       ),
     saveDraft: (input) =>

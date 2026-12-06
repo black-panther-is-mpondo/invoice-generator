@@ -117,6 +117,11 @@ export async function prepareInvoiceReview(
         failure('scope_mismatch', 'stage customer');
       requireSameCurrency(currency, currencyOf(project.terms));
       stagedProject = await projectContext(db, project);
+      if (project.state === 'cancelled') failure('invalid_state', 'cancelled project');
+      if ((origin.kind === 'deposit' ? stagedProject.depositInvoices : stagedProject.finalInvoices).length)
+        failure('invalid_state', 'stage_conflict');
+      if (origin.kind === 'final' && !stagedProject.depositInvoices[0]?.settlement)
+        failure('invalid_state', 'deposit_required');
       const { agreedTotal, depositPercent, deposit, final } =
         stagedProject.terms;
       const depositInvoice =
