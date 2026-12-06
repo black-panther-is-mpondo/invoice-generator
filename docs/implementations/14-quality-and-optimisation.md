@@ -13,3 +13,7 @@ Optimise only a measured bottleneck (e.g. cold chunk imports, repeated report re
 The following milestone is Implementation 14A (UI/UX refactoring), before 15. Establish the QA baseline here; do not perform the broader redesign on 14. The subsequent milestone must verify the final UI against this baseline and obtain visual acceptance. See [14A specification](14a-ui-ux-refactoring.md).
 
 Commit/push only implementation/14-quality-and-optimisation. Do not merge or deploy. User visual acceptance before merge. Medium reasoning.
+
+## Hosted corrective pass
+
+The owner approved replacing mandatory Codex handoffs with ChatGPT-led development and GitHub Actions verification. Preserve the Windows QA evidence. Establish a separate hosted baseline before changing measured bottlenecks; compare equivalent hosted samples, retain original acceptance targets and investigate WebKit on its native Linux runner. Hosted success is not Safari certification or visual acceptance. Do not merge or deploy without approval.

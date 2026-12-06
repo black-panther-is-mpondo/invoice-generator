@@ -1,0 +1,147 @@
+name: Verification
+
+on:
+  push:
+    branches:
+      - 'implementation/**'
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Run the full isolated performance and Lighthouse suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: Build and regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.19.0'
+          cache: npm
+      - name: Install pinned dependencies
+        run: |
+          if [ "$(npm --version)" != "11.17.0" ]; then npm install -g npm@11.17.0; fi
+          npm ci
+      - name: Check and build once
+        run: npm run check
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium --only-shell
+      - name: Chromium workflows
+        run: npx playwright test --workers=2
+      - name: IndexedDB workflows
+        run: npm run test:ledger:browser -- --workers=1
+      - name: Store production build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verified-dist
+          path: dist/
+          retention-days: 3
+          if-no-files-found: error
+      - name: Preserve fictional browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: chromium-evidence
+          path: |
+            test-results/
+            output/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  compatibility:
+    name: ${{ matrix.engine }} compatibility
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+          cache: npm
+      - name: Install pinned dependencies
+        run: |
+          if [ "$(npm --version)" != "11.17.0" ]; then npm install -g npm@11.17.0; fi
+          npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-dist
+          path: dist
+      - name: Install browser
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: npx playwright install --with-deps "$ENGINE"
+      - name: Verify browser workflows
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: npm run test:e2e:matrix -- --project="$ENGINE"
+      - name: Preserve fictional browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.engine }}-evidence
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  benchmark:
+    name: Isolated performance
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[benchmark]')) || (github.event_name == 'workflow_dispatch' && inputs.benchmark) }}
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.19.0'
+          cache: npm
+      - name: Install pinned dependencies and tools
+        run: |
+          if [ "$(npm --version)" != "11.17.0" ]; then npm install -g npm@11.17.0; fi
+          npm ci
+          npx playwright install --with-deps chromium --only-shell
+          npm install --prefix "$RUNNER_TEMP/lighthouse" --no-save --package-lock=false lighthouse@13.0.1
+          echo "QA_LIGHTHOUSE_CLI=$RUNNER_TEMP/lighthouse/node_modules/lighthouse/cli/index.js" >> "$GITHUB_ENV"
+          echo "QA_CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          node --version
+          npm --version
+          google-chrome --version
+          lscpu
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-dist
+          path: dist
+      - name: Benchmark fictional ledgers
+        run: npm run test:performance
+      - name: Preserve measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: performance-evidence
+          path: test-results/performance/
+          retention-days: 7
+          if-no-files-found: ignore

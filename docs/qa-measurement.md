@@ -27,3 +27,7 @@ For a targeted mobile Overview comparison, set `$env:QA_MOBILE_OVERVIEW_ONLY = '
 To rerun only the audits with the representative ledger, keep the two Lighthouse paths set, set `$env:QA_LIGHTHOUSE_ONLY = '1'`, and run `npm run test:performance -- --grep representative --output test-results/lighthouse`. Clear the flag to resume navigation measurements.
 
 Raw metrics and reports are saved under `test-results/performance/` and attached to the Playwright results. Keep screenshots, backup bundles and detailed traces local. Track the concise results document with the measured targets and blockers.
+
+## Hosted measurements
+
+Hosted verification is authorised. The implementation-branch workflow reuses one production build for browser checks and an explicitly requested benchmark job. A commit containing `[benchmark]` requests the full isolated benchmark and Lighthouse suite. The Linux hosted runner is a separate measurement environment; compare future runs under the same runner class, recorded CPU/browser versions and profiles, not directly with the Windows laptop baseline. Host variance and missing results must be recorded. Manual Safari and spoken screen-reader checks remain separate. No hosted workflow may deploy or access private financial records.

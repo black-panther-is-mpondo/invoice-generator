@@ -43,3 +43,5 @@ Use the book's iterative approach: establish shared direction on the invoice wor
 - Record concise evidence (source principle/page, observed issue, change, screen, check/result, any remaining limitation), update docs/design-system.md to the accepted tokens/patterns, and publish the implementation branch for technical and user visual review. User approval is required before merging and starting Implementation 15. No hosted checks or deployment without authorization.
 
 Keep development lean: small coherent changes, medium reasoning, one writer at a time, no duplicate builds or unbounded redesign. The release is blocked until this milestone is accepted.
+
+Hosted verification is authorised for this milestone. ChatGPT owns implementation, review and CI corrections; no mandatory Codex handoff. Compare post-refactor performance against the recorded hosted baseline in the same measurement profile. The owner retains visual acceptance and separate merge/deployment approval.
