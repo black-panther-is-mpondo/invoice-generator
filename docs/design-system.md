@@ -1,0 +1,42 @@
+# Application design system
+
+Design for quick entry, clear financial review and predictable navigation. Invoice Generator, InvoiceShelf, Bookipi and Invoice Ninja are references for simplicity. Use original visual treatment, interaction copy and branding.
+
+## Visual foundations
+
+Use Inter for application text with a 14–16 px starting scale for body and controls, a distinct page heading and tabular numerals in amount columns. Source Sans 3 is reserved for PDFs. Align currency values to the right in data tables and always show their currency. Use Lucide React consistently with accessible names, restrained decoration and status labels paired with colour.
+
+| Role | Light palette | Dark palette starting point |
+| --- | --- | --- |
+| Primary text and main action | `#171717` | `#FAFAFA` |
+| Surface | `#FFFFFF` | `#18181B` |
+| Canvas | `#F7F7F8` | `#111113` |
+| Neutral border | `#E4E4E7` | `#3F3F46` |
+| Secondary text | `#52525B` | `#A1A1AA` |
+
+Use a measured spacing scale with a 4 px base, simple outlines, generous whitespace and restrained status colours. Use visibility and spacing to group content. Keep animation limited and respect reduced motion. Use light, dark and system modes, with the selected preference persisted. Validate semantic state colours, focus indicators and form boundaries on actual backgrounds. Use compact tables and amount summaries without decorative gradients, heavy shadows or unnecessary charts.
+
+## Navigation and screens
+
+| Primary navigation | Screens and related actions |
+| --- | --- |
+| Overview | Currency and date filters, invoiced and received totals, outstanding and overdue, upcoming recurring list and recent activity. Summary values link to their filtered lists. |
+| Invoices | Searchable, sortable and filterable list with amount, status and due date. Create and edit, duplicate from detail, inspect original PDF history, and cancel or confirm payment from the appropriate state. Create and review staged projects through the invoice area and customer detail. |
+| Receipts | Search and filter receipt history, download originals, retry pending generation and record a standalone payment from an explicit action. Receipt detail links to payment and applicable invoice, project or periods. |
+| Recurring | Plan list, customer-linked plan editor, current and missed periods, reconcile action, pause/resume/cancel controls, price changes with effective-date review, and period selection for invoicing or payment. |
+| Customers | Search reusable customer profiles, review balance per currency and transaction history, and navigate to related projects, invoices and plans. |
+| Settings | Business profile and logo, banking, currencies and terms, sequences, document defaults, appearance, data storage, backup and restore. Manage the small reusable service catalogue here, with quick service selection in invoice editing. |
+
+Use a collapsible desktop side rail and a labelled drawer on mobile in the same order. Keep current section and selected filters legible. Use concise screen headings, contextual actions, empty states with one useful next action, and status messages that distinguish saving, confirmation and PDF availability. Keep transient errors close to the affected action and provide recoverable next steps.
+
+## Critical journeys
+
+1. Choose or enter a customer, add services or custom lines, apply an optional discount, set terms, review calculated totals and save a draft. Show form and PDF preview side by side at sufficiently wide layouts. On mobile, switch between Edit and Preview with a labelled control that preserves form state, focus and unsaved edits. Require a separate Issue invoice action, then expose Download after successful issuance.
+2. Open an eligible invoice or select complete periods, review the exact settlement amount, reference and received date, and explicitly confirm payment. Display the saved payment state. Use Generate receipt as a separate action from confirmation. A render error shows Retry receipt and original receipt history remains accessible.
+3. Create a staged project, review the rounded deposit and final balance, issue the deposit invoice and confirm full payment. Unlock final invoicing only after settlement. Project history links both obligations and their documents.
+4. Set up an arrangement, review its next eligible dates and amount, then reconcile and review upcoming, open and overdue periods. Review all selected periods and their total before confirming an early, late or multi-period payment. Explain how a pause, cancellation or future price change affects the calendar during confirmation.
+5. Export a backup or choose one to restore. Present scope, records and separately grouped currency totals before accepting a replacement. Show validation or quota errors in context and preserve access to existing records after any failed restore.
+
+## Accessibility and responsive behaviour
+
+Use headings, landmarks, labelled fields, native inputs and table semantics. Give dialogs a clear heading, logical focus order, escape behaviour where safe and focus restoration. Include a visible keyboard focus, skip navigation, live status for committed actions and inline errors connected to their inputs. Ensure keyboard workflows, visible text equivalents for status colours, adequate text/control contrast, responsive reflow at 320 CSS px and 200% zoom, and accessible names for all icon actions. Offer a readable invoice summary alongside the PDF preview. On narrow screens, keep primary amounts, statuses and actions visible, with labelled disclosure for secondary columns. Validate with keyboard, screen reader and the [testing strategy](testing-strategy.md).
