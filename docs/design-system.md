@@ -2,6 +2,10 @@
 
 Design for quick entry, clear financial review and predictable navigation. Invoice Generator, InvoiceShelf, Bookipi and Invoice Ninja are references for simplicity. Use original visual treatment, interaction copy and branding.
 
+## Pre-release refinement
+
+Implementation 14A applies *Refactoring UI* by Adam Wathan and Steve Schoger as a design reference. The current visual foundations below are the accepted baseline, not a requirement to freeze every pixel. Make deliberate revisions to shared tokens and patterns only after auditing real screens and validating representative journeys. Prefer a professional, calm and minimal financial workspace. Follow the [14A specification](implementations/14a-ui-ux-refactoring.md) for the source-grounded design criteria and acceptance. Update this document with the final accepted system during that milestone. No changes to the approved PDF layout or financial rules are implied.
+
 ## Visual foundations
 
 Use Inter for application text with a 14–16 px starting scale for body and controls, a distinct page heading and tabular numerals in amount columns. Source Sans 3 is reserved for PDFs. Align currency values to the right in data tables and always show their currency. Use Lucide React consistently with accessible names, restrained decoration and status labels paired with colour.

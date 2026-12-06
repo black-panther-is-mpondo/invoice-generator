@@ -18,7 +18,8 @@ Each implementation starts from verified main on a dedicated numbered branch. De
 | 12 | Overview and financial reporting | 07, 09, 10, 11 | Present user-readable figures, date/currency filters, upcoming and overdue, and customer balances. Verify expected values against fictional ledgers including cancellations, reversals, standalone payments and non-invoiced recurring periods. |
 | 13 | Backup and historical migration | 05–12 | Prove round-trip import/export with historical state and asset digests, validated sequence floors and rollback on corruption/quota failure. Review legacy mapping with fictional equivalents and explicit handling for missing originals. |
 | 14 | Quality assurance and optimisation | 03–13 | Run local checks and approved browser matrix, accessibility and financial journeys, measure published performance targets, document fixes and record any release blockers. |
-| 15 | Version 1.0 release | 14 and release authorisation | Verify the approved baseline, resolved release blockers and chosen hosting. Publish only with authorisation, then verify the deployed version, health, PDF workflows and release artifacts. |
+| 14A | UI/UX refactoring and visual acceptance | 14 | Apply the principles of Refactoring UI (Adam Wathan and Steve Schoger) to existing workflows; consolidate the design system, refine hierarchy, spacing, typography, states and actions, verify accessibility and responsive behaviour, and obtain visual approval. Recheck the QA baseline before release. See [14A specification](implementations/14a-ui-ux-refactoring.md). |
+| 15 | Version 1.0 release | 14A and release authorisation | Verify the approved baseline, resolved release blockers and chosen hosting. Publish only with authorisation, then verify the deployed version, health, PDF workflows and release artifacts. |
 
 ## Open decisions and validation gates
 
@@ -28,6 +29,7 @@ Each implementation starts from verified main on a dedicated numbered branch. De
 | 08 | Obtain approved private PDF references or redacted equivalents, settle issued footer and continuation treatment, and validate jsPDF/AutoTable, Source Sans 3 font packaging, glyph coverage and layout metrics. |
 | 13 | Review representative legacy file sets privately, confirm which formats can be mapped reliably and how to resolve ambiguous record links or absent originals. Decide whether encrypted backup is part of release, and set tested import size caps. Plain JSON with encoded assets is the baseline design. |
 | 14 | Confirm supported test hardware, final fixture size, browser coverage and benchmark configuration. |
+| 14A | Approve the refined visual direction, compare before/after fictional journeys, and resolve any functional, accessibility or performance regressions before release. |
 | 15 | Select a software licence only with explicit approval and choose commercial production hosting. Confirm any noncommercial demonstration falls within GitHub Pages terms. |
 
 Implementation 04 resolves currency metadata, locale, amount and line-count bounds, and the civil calendar in the [financial domain guide](financial-domain.md). Transactional enforcement belongs to Implementation 05.

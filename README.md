@@ -79,6 +79,7 @@ For Implementation 14 QA, see [local QA measurements](docs/qa-measurement.md). T
 | [PDF specification](docs/pdf-specification.md) | Source Sans 3, A4 geometry, rendering and acceptance |
 | [Testing strategy](docs/testing-strategy.md) | Correctness, browser verification and performance targets |
 | [Implementation roadmap](docs/implementation-roadmap.md) | Milestones, acceptance gates and open decisions |
+| [Implementation 14A specification](docs/implementations/14a-ui-ux-refactoring.md) | Mandatory pre-release UI/UX refinement informed by Refactoring UI |
 | [Implementation 03 specification](docs/implementations/03-design-system-and-application-shell.md) | Shell requirements and verification |
 | [Implementation 04 specification](docs/implementations/04-financial-domain-engine.md) | Financial domain requirements and verification |
 | [Implementation 05 specification](docs/implementations/05-local-database.md) | Local ledger requirements and acceptance |

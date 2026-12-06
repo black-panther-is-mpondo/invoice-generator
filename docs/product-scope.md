@@ -12,6 +12,10 @@ Version 1.0 is a responsive, local-first web application for freelancers and sma
 | Customers and services | Reuse customer profiles, inspect transactions and balances by currency, manage customer recurring arrangements and maintain reusable service descriptions and prices. |
 | Settings | One active business profile, logo, contact and banking details, currency preferences, terms, document numbering, default notes, light/dark/system appearance, backup export and validated restore. Preserve business scope in the data model for future multi-business support. |
 
+## Pre-release experience gate
+
+Version 1.0 requires the existing application to pass [Implementation 14A — UI/UX refactoring](implementations/14a-ui-ux-refactoring.md), informed by *Refactoring UI* by Adam Wathan and Steve Schoger. Refine the presentation and existing task journeys, not the feature set. Preserve financial semantics, local-only data, the approved PDF specification and explicit confirmations. Visual acceptance and post-refactor regression checks are required before release.
+
 ## Rules visible to the user
 
 An invoice can be issued without recording a payment. A receipt requires an explicit confirmed payment. Users can confirm payment alone or request receipt generation in the same action. Amounts must settle whole obligations exactly. Recurring payments can cover multiple complete periods in the same plan. Each period carries its own dates, frozen price and settlement record, including periods with no invoice. Changes to profiles, prices or terms do not edit previously issued PDFs. See [financial rules](financial-rules.md) for business defaults, dates, reporting, amounts, cancellation and reversal.

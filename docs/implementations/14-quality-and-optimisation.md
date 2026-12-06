@@ -10,4 +10,6 @@ Review keyboard, focus, zoom, reduced motion, light/dark, 320px and desktop; use
 
 Optimise only a measured bottleneck (e.g. cold chunk imports, repeated report reads, PDF font work). Preserve domain/transaction semantics. Record before/after with same profile and fixture; rerun targeted tests and final check if production code changed. If target missed, document measured value, cause if known and release blocker/explicit exception; do not invent results or chase arbitrary coverage. Keep concise tracked QA evidence summary in docs/implementations/14-qa-results.md, with environment, commands, passes/failures/skips and actual metric values. Detailed reports stay local. No hosted checks or deployment.
 
+The following milestone is Implementation 14A (UI/UX refactoring), before 15. Establish the QA baseline here; do not perform the broader redesign on 14. The subsequent milestone must verify the final UI against this baseline and obtain visual acceptance. See [14A specification](14a-ui-ux-refactoring.md).
+
 Commit/push only implementation/14-quality-and-optimisation. Do not merge or deploy. User visual acceptance before merge. Medium reasoning.
