@@ -160,6 +160,10 @@ export async function validateSnapshot(snapshot:Snapshot){
     }
   }
   for(const period of snapshot.billing_periods)await periodObligation(db,period);
+  for(const receipt of snapshot.receipts){
+    const payment=await db.getOwned('payments',receipt.paymentId,businessId);
+    if(payment.kind==='reversal'||(await findReceipt(db,payment))?.receipt.id!==receipt.id)failure('corrupt_record','backup receipt relationship');
+  }
   for(const invoice of snapshot.invoices){
     await db.getOwned('customers',invoice.customerId,businessId);
     await invoiceLines(db,invoice);

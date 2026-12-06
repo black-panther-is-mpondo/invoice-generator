@@ -99,6 +99,7 @@ async function readBackup(file:Blob,newId:()=>string){
   const {digest:claimed,...body}=decode(envelope,raw,'backup envelope');
   if(await digest(body)!==claimed)failure('corrupt_record','backup envelope digest');
   const snapshot=decodeRecords(body.records);
+  if(recordTables.reduce((sum,table)=>sum+snapshot[table].length,0)+body.manifest.length>BACKUP_RECORD_LIMIT)failure('validation','backup total record limit');
   if(snapshot.businesses[0]?.id!==body.businessId)failure('scope_mismatch','backup envelope scope');
   const docs=new Map(snapshot.documents.map(row=>[row.id,row]));
   const seen=new Set<string>();
@@ -201,6 +202,15 @@ export function connectBackup(ops:Operations):BackupLedger{
           for(const table of tableNames)if(await db.rows(table).limit(1).count())failure('corrupt_record','nonempty destination without business');
         }
         const prior=await db.rows('document_sequences').toArray();
+        if(prior.some(row=>row.businessId!==review.summary.businessId))failure('corrupt_record','destination sequence scope');
+        const highWater=new Map(prior.map(row=>[sequenceKey(row),row]));
+        for(const raw of await db.rows('documents').toArray()){
+          const row=db.read('documents',raw);
+          if(row.businessId!==review.summary.businessId)failure('corrupt_record','destination document scope');
+          if(row.kind==='logo')continue;
+          const seq=highWater.get(sequenceKey({kind:row.kind,year:row.year!}));
+          if(!seq||(!seq.exhausted&&seq.next!<=row.sequence!))failure('corrupt_record','destination sequence high-water');
+        }
         const value={...prepared.snapshot,settings:[{...prepared.snapshot.settings[0]!}],document_sequences:[...prepared.snapshot.document_sequences],audit_events:[...prepared.snapshot.audit_events]};
         mergeFloors(value,prior.map(row=>db.read('document_sequences',row)),options.floors,ops.newId,timestamp);
         const settings=value.settings[0]!;
