@@ -371,7 +371,8 @@ function Detail({
           )}
           {invoice.state === 'issued' &&
             invoice.origin !== 'recurring' &&
-            (invoice.settlement === 'open' || invoice.settlement === 'overdue') &&
+            (invoice.settlement === 'open' ||
+              invoice.settlement === 'overdue') &&
             !locked && (
               <Link className="button" to={`/receipts/new/${id}`}>
                 Record payment

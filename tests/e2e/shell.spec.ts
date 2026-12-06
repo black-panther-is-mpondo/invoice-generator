@@ -134,6 +134,9 @@ test('persists the desktop sidebar and shows keyboard and pointer tooltips', asy
   page,
 }) => {
   await page.goto('./#/receipts');
+  await expect(
+    page.getByRole('heading', { name: 'Receipts', level: 1 }),
+  ).toBeVisible();
   const sidebar = page.locator('#desktop-sidebar');
   const collapse = page.getByRole('button', {
     name: 'Collapse sidebar',

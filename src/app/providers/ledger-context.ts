@@ -11,7 +11,10 @@ import type {
   invoiceIssuance,
 } from '@/application/invoice-issuance';
 
-import type { PaymentLedger, receiptIssuance } from '@/application/payment-workspace';
+import type {
+  PaymentLedger,
+  receiptIssuance,
+} from '@/application/payment-workspace';
 
 export interface PaymentWorkspace extends PaymentLedger {
   issuance: ReturnType<typeof receiptIssuance>;

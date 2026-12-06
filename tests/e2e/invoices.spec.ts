@@ -335,6 +335,65 @@ for (const interrupted of [false, true]) {
     expect(before.subarray(0, 5).toString()).toBe('%PDF-');
     await page.reload();
     expect(await original('reloaded.pdf')).toEqual(before);
+
+    if (!interrupted) {
+      await page.getByRole('link', { name: 'Record payment' }).click();
+      await expect(page.getByLabel('Amount received')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Review payment' }).click();
+      const payment = page.getByRole('dialog', {
+        name: 'Confirm received payment',
+      });
+      const confirm = payment.getByRole('button', {
+        name: 'Confirm payment only',
+      });
+      await expect(confirm).toBeDisabled();
+      await payment
+        .getByRole('checkbox', { name: /payment was received/ })
+        .check();
+      await confirm.click();
+      await expect(page.getByText('No receipt has been issued.')).toBeVisible();
+      const linkedInvoice = page.getByRole('link', { name: /^inv_/ });
+      await linkedInvoice.click();
+      await expect(
+        page.getByRole('link', { name: 'View payments and receipts' }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'Record payment' }),
+      ).toHaveCount(0);
+      await page
+        .getByRole('link', { name: 'View payments and receipts' })
+        .click();
+      await page.getByRole('link', { name: client }).click();
+      await page.getByRole('button', { name: 'Reverse payment' }).click();
+      const reversal = page.getByRole('dialog', {
+        name: 'Reverse this payment?',
+      });
+      await reversal
+        .getByLabel('Reason')
+        .fill('Fictional transfer recorded in error');
+      await reversal.getByLabel('Effective date').fill('2000-01-01');
+      await reversal
+        .getByRole('button', { name: 'Confirm full reversal' })
+        .click();
+      await expect(reversal.getByRole('alert')).toHaveText(
+        /Choose a reversal date/,
+      );
+      await reversal
+        .getByLabel('Effective date')
+        .fill(
+          (await reversal.getByLabel('Effective date').getAttribute('max'))!,
+        );
+      await reversal
+        .getByRole('button', { name: 'Confirm full reversal' })
+        .click();
+      await expect(
+        page.getByText('Payment reversed in the ledger.'),
+      ).toBeVisible();
+      await linkedInvoice.click();
+      await expect(
+        page.getByRole('link', { name: 'Record payment' }),
+      ).toBeVisible();
+    }
   });
 }
 

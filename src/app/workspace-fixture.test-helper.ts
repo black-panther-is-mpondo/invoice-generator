@@ -33,7 +33,10 @@ export function testWorkspace() {
     invoices: async () => invoiceFixture(ledger),
     payments: async () => {
       const payments = connectPayments(operations);
-      return { ...payments, issuance: receiptIssuance(payments, { renderReceipt: pdfUnavailable }) };
+      return {
+        ...payments,
+        issuance: receiptIssuance(payments, { renderReceipt: pdfUnavailable }),
+      };
     },
     observe(listener) {
       listeners.add(listener);

@@ -42,13 +42,17 @@ export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
       };
     },
     payments: async () => {
-      const { connectPayments } = await import('@/infrastructure/ledger/payment-workspace');
+      const { connectPayments } =
+        await import('@/infrastructure/ledger/payment-workspace');
       const payments = connectPayments(operations);
       return {
         ...payments,
         issuance: receiptIssuance(payments, {
           async renderReceipt(payload, logo) {
-            return (await pdf()).browserPdfRenderer.renderReceipt(payload, logo);
+            return (await pdf()).browserPdfRenderer.renderReceipt(
+              payload,
+              logo,
+            );
           },
         }),
       };
