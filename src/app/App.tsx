@@ -70,13 +70,15 @@ const InvoiceEditorPage = lazy(
   () => import('@/features/invoices/InvoiceEditorPage'),
 );
 
+const PaymentPages = lazy(() => import('@/features/payments/PaymentPages'));
+
 export function createAppRouter() {
   return createHashRouter(
     createRoutesFromElements(
       <Route element={<AppShell />}>
         {sections
           .slice(0, 4)
-          .filter(({ path }) => path !== '/invoices')
+          .filter(({ path }) => path !== '/invoices' && path !== '/receipts')
           .map((section) => (
             <Route
               key={section.path}
@@ -111,6 +113,12 @@ export function createAppRouter() {
           <Route path="new" element={<InvoiceEditorPage />} />
           <Route path=":id" element={<InvoiceDetailPage />} />
           <Route path=":id/edit" element={<InvoiceEditorPage />} />
+        </Route>
+        <Route path="receipts">
+          <Route index element={<PaymentPages mode="list" />} />
+          <Route path="new" element={<PaymentPages mode="new" />} />
+          <Route path="new/:invoiceId" element={<PaymentPages mode="new" />} />
+          <Route path=":paymentId" element={<PaymentPages mode="detail" />} />
         </Route>
         <Route path="settings">
           <Route index element={<SettingsPage />} />

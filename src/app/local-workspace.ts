@@ -2,6 +2,7 @@ import { liveQuery } from 'dexie';
 
 import type { WorkspaceFactory } from './providers/ledger-context';
 import { invoiceIssuance } from '@/application/invoice-issuance';
+import { receiptIssuance } from '@/application/payment-workspace';
 import {
   connectWorkspace,
   workspaceOperations,
@@ -38,6 +39,18 @@ export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
             : undefined;
           return (await pdf()).browserPdfRenderer.preview(content, logo?.blob);
         },
+      };
+    },
+    payments: async () => {
+      const { connectPayments } = await import('@/infrastructure/ledger/payment-workspace');
+      const payments = connectPayments(operations);
+      return {
+        ...payments,
+        issuance: receiptIssuance(payments, {
+          async renderReceipt(payload, logo) {
+            return (await pdf()).browserPdfRenderer.renderReceipt(payload, logo);
+          },
+        }),
       };
     },
     observe(listener) {

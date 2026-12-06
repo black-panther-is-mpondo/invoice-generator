@@ -11,6 +11,12 @@ import type {
   invoiceIssuance,
 } from '@/application/invoice-issuance';
 
+import type { PaymentLedger, receiptIssuance } from '@/application/payment-workspace';
+
+export interface PaymentWorkspace extends PaymentLedger {
+  issuance: ReturnType<typeof receiptIssuance>;
+}
+
 export interface InvoiceWorkspace extends InvoiceLedger {
   issuance: ReturnType<typeof invoiceIssuance>;
   previewPdf(scope: Scope, content: InvoicePreview): Promise<PreparedPdf>;
@@ -21,6 +27,7 @@ export type Capability<T> =
 export interface LocalWorkspace {
   ledger: WorkspaceLedger;
   invoices(): Promise<InvoiceWorkspace>;
+  payments(): Promise<PaymentWorkspace>;
   observe(listener: () => void): () => void;
   estimate(): Promise<Capability<StorageEstimate>>;
   persisted(): Promise<Capability<boolean>>;

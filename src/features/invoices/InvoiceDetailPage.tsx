@@ -369,6 +369,19 @@ function Detail({
               Duplicate as draft
             </button>
           )}
+          {invoice.state === 'issued' &&
+            invoice.origin !== 'recurring' &&
+            (invoice.settlement === 'open' || invoice.settlement === 'overdue') &&
+            !locked && (
+              <Link className="button" to={`/receipts/new/${id}`}>
+                Record payment
+              </Link>
+            )}
+          {invoice.settlement === 'paid' && (
+            <Link className="button button-secondary" to="/receipts">
+              View payments and receipts
+            </Link>
+          )}
           {(invoice.state === 'issued' || invoice.state === 'cancelled') &&
             document?.artifact === 'original' && (
               <button

@@ -2,7 +2,10 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import type { LedgerPort } from '@/application/ledger';
 import { invoiceIssuance } from '@/application/invoice-issuance';
 import type { LocalWorkspace } from '@/app/providers/ledger-context';
-import { createLedger } from '@/infrastructure/ledger';
+import { connectLedger } from '@/infrastructure/ledger';
+import { connectPayments } from '@/infrastructure/ledger/payment-workspace';
+import { workspaceOperations } from '@/infrastructure/ledger/workspace';
+import { receiptIssuance } from '@/application/payment-workspace';
 
 async function pdfUnavailable(): Promise<never> {
   throw new Error('PDF rendering is unavailable in this component fixture.');
@@ -18,15 +21,20 @@ function invoiceFixture(ledger: LedgerPort) {
 
 export function testWorkspace() {
   const indexedDB = new IDBFactory();
-  const ledger = createLedger({
+  const operations = workspaceOperations({
     indexedDB,
     IDBKeyRange,
     name: 'component-fixture',
   });
+  const ledger = connectLedger(operations);
   const listeners = new Set<() => void>();
   const workspace: LocalWorkspace = {
     ledger,
     invoices: async () => invoiceFixture(ledger),
+    payments: async () => {
+      const payments = connectPayments(operations);
+      return { ...payments, issuance: receiptIssuance(payments, { renderReceipt: pdfUnavailable }) };
+    },
     observe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -51,6 +59,7 @@ export function emptyShellWorkspace(): LocalWorkspace {
   return {
     ledger,
     invoices: async () => invoiceFixture(ledger),
+    payments: pdfUnavailable,
     observe: () => () => {},
     estimate: async () => ({ status: 'unsupported' }),
     persisted: async () => ({ status: 'unsupported' }),
