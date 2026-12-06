@@ -65,12 +65,19 @@ async function inventory(directory:string):Promise<{path:string;bytes:number;gzi
   }
   return results.sort((a,b)=>b.bytes-a.bytes);
 }
-async function interact(page:Page,route:'overview'|'editor'){
+async function interact(page:Page,route:'overview'|'editor'|'list',customerCount:number){
   if(route==='overview'){
     await page.getByLabel('From',{exact:true}).fill('2025-07-01');
     await page.getByLabel('Through',{exact:true}).fill('2026-06-30');
     await page.getByRole('button',{name:'Apply filters'}).click();
     await expect(page.getByText(/2025-07-01 to 2026-06-30/)).toBeVisible();
+  }else if(route==='list'){
+    const customer='Example Customer '+String(customerCount).padStart(3,'0');
+    await page.getByLabel('Search invoices').pressSequentially(customer);
+    await page.getByRole('button',{name:'Apply filters'}).click();
+    await expect(page.locator('tbody').getByRole('link').first()).toHaveText(customer);
+    const names=await page.locator('tbody').getByRole('link').allTextContents();
+    expect(names.every(name=>name===customer)).toBe(true);
   }else{
     const description=page.getByLabel('Description for line 1');
     await description.click();
@@ -111,7 +118,7 @@ for(const size of ['small','representative'] as const){
       await setup.close();
       await context.addInitScript(instrument);
       for(const profile of ['desktop','mobile'] as const){
-        for(const route of ['overview','editor'] as const){
+        for(const route of ['overview','editor','list'] as const){
           const samples:Sample[]=[];
           for(let run=0;run<5;run++){
             const page=await context.newPage();
@@ -125,16 +132,21 @@ for(const size of ['small','representative'] as const){
                 await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
                 await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:1_600_000/8,uploadThroughput:750_000/8});
               }
+              const errors:string[]=[];
+              const foreignOrigins=new Set<string>();
+              page.on('pageerror',error=>errors.push(error.message));
+              page.on('request',request=>{const url=new URL(request.url());if((url.protocol==='http:'||url.protocol==='https:')&&url.origin!=='http://127.0.0.1:4174')foreignOrigins.add(url.origin);});
               const start=Date.now();
-              await page.goto(route==='overview'?'./#/':'./#/invoices/'+seed.draftId+'/edit');
+              await page.goto(route==='overview'?'./#/':route==='list'?'./#/invoices':'./#/invoices/'+seed.draftId+'/edit');
               if(route==='overview')await expect(page.getByRole('heading',{name:'Financial summary'})).toBeVisible({timeout:90_000});
+              else if(route==='list')await expect(page.locator('tbody').getByRole('link').first()).toBeVisible({timeout:90_000});
               else await expect(page.locator('#invoice-editor').getByLabel('Description for line 1')).toHaveValue('Fictional design',{timeout:90_000});
               await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
               const readyMs=Date.now()-start;
               // No input before recording cold navigation LCP.
               await page.waitForTimeout(750);
               const before=await page.evaluate(()=>window.qaMetrics());
-              await interact(page,route);
+              await interact(page,route,seed.counts.customers);
               await page.waitForTimeout(500);
               const after=await page.evaluate(()=>window.qaMetrics());
               const resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(entry=>{
@@ -143,6 +155,8 @@ for(const size of ['small','representative'] as const){
               }));
               samples.push({...after,lcp:before.lcp,readyMs,resources});
               expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
+              expect(errors).toEqual([]);
+              expect([...foreignOrigins]).toEqual([]);
             }finally{await page.close();}
           }
           results[profile+'-'+route]={samples,lcpP75:p75(samples.map(s=>s.lcp)),clsP75:p75(samples.map(s=>s.cls)),scriptedInteractionP75:p75(samples.map(s=>s.interactionMs))};

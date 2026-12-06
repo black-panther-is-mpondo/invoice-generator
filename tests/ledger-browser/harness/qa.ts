@@ -1,6 +1,7 @@
 import type { Command } from '../../../src/application/ledger';
 import { connectLedger } from '../../../src/infrastructure/ledger';
 import { connectBackup } from '../../../src/infrastructure/ledger/backup';
+import { connectReporting } from '../../../src/infrastructure/ledger/reporting';
 import { connectRecurring } from '../../../src/infrastructure/ledger/recurring-workspace';
 import { workspaceOperations } from '../../../src/infrastructure/ledger/workspace';
 
@@ -94,10 +95,39 @@ export async function makeQaFixture(size: 'small' | 'representative') {
         cadence:'monthly',due:{kind:'fixed_day',day:1},initialCharge:'25.00'}});
       await recurring.reconcilePlan(scope,plan.id,data.settings.generation);
     }
+    const observed=await Promise.all([
+      ops.db.rows('customers').count(),ops.db.rows('invoices').count(),
+      ops.db.rows('recurring_plans').count(),ops.db.rows('billing_periods').count(),
+    ]);
+    if(observed.join(',')!==[counts.customers,counts.invoices,counts.plans,counts.periods].join(','))
+      throw new Error('QA fixture count mismatch');
+    const report=connectReporting(ops);
+    const queries:{reportMs:number;firstPageMs:number;selectiveSearchMs:number}[]=[];
+    const paid=Math.floor((counts.invoices-2)/3);
+    const expected={invoiced:((counts.invoices-1)*60).toFixed(2),
+      netPayments:(paid*60).toFixed(2),outstanding:((counts.invoices-1-paid)*60+counts.periods*25).toFixed(2)};
+    for(let i=0;i<5;i++){
+      let start=performance.now();
+      const summary=await report.report(scope,{from:'2025-07-01',through:'2026-06-30',currencyCode:'ZAR'});
+      const reportMs=performance.now()-start;
+      const result=summary.currencies[0]!;
+      if(result.invoiced!==expected.invoiced||result.netPayments!==expected.netPayments||result.outstanding!==expected.outstanding)
+        throw new Error('QA report totals do not match independent fictional expectations');
+      start=performance.now();
+      const first=await ledger.listInvoices(scope);
+      const firstPageMs=performance.now()-start;
+      if(first.items.length!==Math.min(25,counts.invoices))throw new Error('QA invoice page count mismatch');
+      start=performance.now();
+      const filtered=await ledger.listInvoices(scope,{prefix:'Example Customer '+String(counts.customers).padStart(3,'0')});
+      const selectiveSearchMs=performance.now()-start;
+      if(!filtered.items.length||filtered.items.some(row=>row.customerName!=='Example Customer '+String(counts.customers).padStart(3,'0')))
+        throw new Error('QA selective list mismatch');
+      queries.push({reportMs,firstPageMs,selectiveSearchMs});
+    }
     const exportStart=performance.now();
     const backup=await connectBackup(ops).exportBackup();
     const exportMs=performance.now()-exportStart;
-    return {counts,draftId,backup:await backup.blob.text(),pdf:{importMs,coldMs,commitMs,warm,p95:percentile(warm,0.95),byteLength:pdf.blob.size},exportMs};
+    return {counts,expected,queries,draftId,backup:await backup.blob.text(),pdf:{importMs,coldMs,commitMs,warm,p95:percentile(warm,0.95),byteLength:pdf.blob.size},exportMs};
   } finally {ledger.close();}
 }
 
