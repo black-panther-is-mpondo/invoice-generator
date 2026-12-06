@@ -9,7 +9,6 @@ import type {
   Edit,
   InvoiceDetail,
   InvoiceDraftView,
-  InvoiceWorkspace,
   LedgerContext,
   OperationResult,
   ServiceView,
@@ -21,7 +20,11 @@ import {
   invoiceMoney,
 } from '@/application/invoice-editor';
 import { ledgerMessage, workspaceCommand } from '@/application/workspace';
-import type { LocalWorkspace } from '@/app/providers/ledger-context';
+import type { InvoicePreview } from '@/application/invoice-issuance';
+import type {
+  InvoiceWorkspace,
+  LocalWorkspace,
+} from '@/app/providers/ledger-context';
 import { ConfirmAction } from '@/components/ui/ConfirmAction';
 import { IconButton } from '@/components/ui/IconButton';
 import { getCurrency } from '@/domain/currency';
@@ -44,6 +47,7 @@ import { InvoiceAccess, InvoicePage, InvoiceReadError } from './InvoicePages';
 import { InvoiceDialog } from './InvoiceDialog';
 import { InvoicePicker } from './InvoicePicker';
 import { InvoiceSummary } from './InvoiceSummary';
+import { DraftPdfPreview, useDraftPdf } from './DraftPdfPreview';
 
 type EditorProps = {
   ledger: InvoiceWorkspace;
@@ -210,6 +214,10 @@ function DraftEditor({
   const [pane, setPane] = useState<'edit' | 'preview'>('edit');
   const [picker, setPicker] = useState<'customer' | number>();
   const [feedback, setFeedback] = useState('');
+  const [pdfRequest, setPdfRequest] = useState<{
+    content: InvoicePreview;
+    key: string;
+  }>();
   const savedNavigationRef = useRef(false);
   const {
     register,
@@ -428,6 +436,43 @@ function DraftEditor({
       ...totals?.lines[index],
     }),
   );
+  const pdfContent: InvoicePreview | undefined =
+    fresh &&
+    !obsolete &&
+    customer &&
+    !customer.archivedAt &&
+    currency &&
+    due.date &&
+    totals &&
+    lines.every((line) => line.description.trim())
+      ? {
+          issuer: data.business,
+          customer,
+          locale,
+          footer: data.settings.footer,
+          termsLine: data.settings.termsLine,
+          notes: optional(values.notes) ?? data.settings.notes,
+          issueDate: values.issueDate,
+          dueDate: due.date,
+          currency,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          total: totals.total,
+          lines: lines.map((line, index) => ({
+            ...line,
+            ...totals.lines[index]!,
+          })),
+        }
+      : undefined;
+  const pdfKey = pdfContent
+    ? JSON.stringify([generation, ledgerRevision, pdfContent])
+    : undefined;
+  const readPdf = useCallback(() => {
+    void pdfKey;
+    return ledger.previewPdf({ businessId }, pdfRequest!.content);
+  }, [businessId, ledger, pdfKey, pdfRequest]);
+  const previewActive = Boolean(pdfRequest && pdfRequest.key === pdfKey);
+  const pdf = useDraftPdf(previewActive ? readPdf : undefined);
   const dateError = due.error?.message;
   const setLineFocus = (index: number) =>
     requestAnimationFrame(() => setFocus(`lines.${index}.description`));
@@ -903,6 +948,21 @@ function DraftEditor({
               On-screen summary
             </span>
           </div>
+          {pdfContent && pdfKey && (
+            <div className="mb-3 space-y-2">
+              <button
+                className="button button-secondary"
+                type="button"
+                disabled={previewActive && !pdf?.error}
+                onClick={() =>
+                  setPdfRequest({ content: pdfContent, key: pdfKey })
+                }
+              >
+                {pdf?.error ? 'Retry preview' : 'Generate draft PDF preview'}
+              </button>
+              <DraftPdfPreview active={previewActive} result={pdf} />
+            </div>
+          )}
           <InvoiceSummary
             ledger={workspace.ledger}
             scope={{ businessId }}

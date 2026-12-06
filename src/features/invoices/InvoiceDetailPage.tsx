@@ -3,12 +3,16 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type {
   InvoiceDetail,
   InvoiceReview,
-  InvoiceWorkspace,
   LedgerContext,
 } from '@/application/ledger';
 import { LedgerError } from '@/application/ledger';
-import { workspaceCommand } from '@/application/workspace';
-import type { LocalWorkspace } from '@/app/providers/ledger-context';
+import { invoicePreview, PdfLayoutError } from '@/application/invoice-issuance';
+import type { InvoiceIssuanceResult } from '@/application/invoice-issuance';
+import { ledgerMessage, workspaceCommand } from '@/application/workspace';
+import type {
+  InvoiceWorkspace,
+  LocalWorkspace,
+} from '@/app/providers/ledger-context';
 import { invoiceMoney } from '@/application/invoice-editor';
 import { useRead } from '@/features/workspace/useRead';
 import { useRequest } from '@/features/workspace/useRequest';
@@ -20,9 +24,7 @@ import {
 } from './InvoicePages';
 import { InvoiceDialog } from './InvoiceDialog';
 import { InvoiceSummary } from './InvoiceSummary';
-
-const issuanceMessage =
-  'PDF issuance and retry will be available when the PDF renderer is approved.';
+import { DraftPdfPreview, useDraftPdf } from './DraftPdfPreview';
 
 export default function InvoiceDetailPage() {
   const { id = '' } = useParams();
@@ -71,6 +73,9 @@ function Detail({
     timezone: string;
   }>();
   const [reason, setReason] = useState('');
+  const [pdfError, setPdfError] = useState('');
+  const [accepted, setAccepted] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [review, setReview] = useState<{
     result: InvoiceReview;
     generation: string;
@@ -102,6 +107,21 @@ function Detail({
   const currentReview = useRead(readReview).state;
   const ready = state.kind === 'ready';
   const locked = Boolean(request.pending || request.retry) || !ready;
+  const reviewIsCurrent =
+    ready &&
+    view?.invoice.state === 'draft' &&
+    confirmedReview?.expectedRevision === view.invoice.revision &&
+    review?.generation === generation &&
+    currentReview.kind === 'ready' &&
+    JSON.stringify(currentReview.value) === JSON.stringify(confirmedReview);
+  const latestReview =
+    currentReview.kind === 'ready' ? currentReview.value : undefined;
+  const readPreview = useCallback(() => {
+    void previewAttempt;
+    const reviewed = latestReview!.review;
+    return ledger.previewPdf({ businessId }, invoicePreview(reviewed));
+  }, [businessId, latestReview, ledger, previewAttempt]);
+  const preview = useDraftPdf(reviewIsCurrent ? readPreview : undefined);
   if (!view)
     return state.kind === 'error' ? (
       <InvoiceReadError
@@ -114,10 +134,6 @@ function Detail({
   const { invoice, today } = view;
   const { payload, draft, document } = invoice;
   const ordinary = invoice.origin === 'standard' || invoice.origin === 'ad_hoc';
-  const reviewIsCurrent =
-    review?.generation === generation &&
-    currentReview.kind === 'ready' &&
-    JSON.stringify(currentReview.value) === JSON.stringify(confirmedReview);
   const confirmCurrent =
     confirmation?.invoice.revision === invoice.revision &&
     confirmation.invoice.generation === invoice.generation &&
@@ -126,12 +142,59 @@ function Detail({
     confirmation.date === today;
   function openReview() {
     setNotice('');
+    setPdfError('');
+    setAccepted(false);
     request.submit(async () => {
       const result = await ledger.reviewInvoice({ businessId }, id);
       if (result.expectedRevision !== invoice.revision)
         throw new LedgerError('stale_revision');
       return () => setReview({ result, generation: invoice.generation });
     });
+  }
+  function finishIssuance(result: InvoiceIssuanceResult) {
+    if (result.state === 'reservation_unverified') throw result.error;
+    return () => {
+      setReview(undefined);
+      setAttempt((value) => value + 1);
+      if (result.state === 'issued') {
+        setNotice('Invoice issued.');
+        if ('error' in result) setPdfError(ledgerMessage(result.error));
+      } else if (result.state === 'pending_pdf') {
+        setPdfError(
+          result.error instanceof PdfLayoutError
+            ? result.error.message
+            : 'The PDF could not be saved. Retry the reserved invoice.',
+        );
+      }
+      requestAnimationFrame(() => customerHeadingRef.current?.focus());
+    };
+  }
+  function issue() {
+    if (
+      !confirmedReview ||
+      !reviewIsCurrent ||
+      !preview?.url ||
+      !accepted ||
+      locked
+    )
+      return;
+    const command = {
+      ...workspaceCommand(data),
+      ...confirmedReview,
+      confirmed: true as const,
+    };
+    const finaliseId = crypto.randomUUID();
+    setPdfError('');
+    request.submit(async () =>
+      finishIssuance(await ledger.issuance.issue(command, finaliseId)),
+    );
+  }
+  function retryPdf() {
+    const command = workspaceCommand(data);
+    setPdfError('');
+    request.submit(async () =>
+      finishIssuance(await ledger.issuance.retryPending(command, id)),
+    );
   }
   function duplicate() {
     setNotice('');
@@ -258,9 +321,6 @@ function Detail({
             is committed.
           </p>
         )}
-        {(invoice.state === 'pending_pdf' || invoice.state === 'draft') && (
-          <p className="text-muted-foreground">{issuanceMessage}</p>
-        )}
         {ordinary &&
           invoice.state === 'issued' &&
           invoice.settlement === 'paid' && (
@@ -320,6 +380,16 @@ function Detail({
                 Download original PDF
               </button>
             )}
+          {invoice.state === 'pending_pdf' && (
+            <button
+              className="button"
+              type="button"
+              disabled={locked}
+              onClick={retryPdf}
+            >
+              Retry PDF
+            </button>
+          )}
           {ordinary &&
             (invoice.state === 'pending_pdf' ||
               (invoice.state === 'issued' &&
@@ -350,12 +420,17 @@ function Detail({
             {notice}
           </p>
         )}
-        {!confirmation && request.error && (
+        {pdfError && (
+          <p role="alert" className="text-destructive">
+            {pdfError}
+          </p>
+        )}
+        {!confirmation && !confirmedReview && request.error && (
           <p role="alert" className="text-destructive">
             {request.error}
           </p>
         )}
-        {!confirmation && request.retry && (
+        {!confirmation && !confirmedReview && request.retry && (
           <button
             className="button button-secondary"
             type="button"
@@ -405,7 +480,11 @@ function Detail({
           title="Review saved draft"
           description="Confirm the effective terms and document details of this saved draft."
           wide
-          close={() => setReview(undefined)}
+          close={() => {
+            setReview(undefined);
+            request.clearError();
+          }}
+          busy={Boolean(request.pending || request.retry)}
           returnFocusRef={reviewButtonRef}
         >
           <div className="mb-3 space-y-2">
@@ -416,18 +495,61 @@ function Detail({
                   ? 'Fixed due date'
                   : 'Billing period due date'}
             </p>
-            <p className="text-muted-foreground">{issuanceMessage}</p>
-            <button className="button" type="button" disabled>
-              Issue invoice
-            </button>
-            {currentReview.kind === 'loading' && (
+            <DraftPdfPreview active={reviewIsCurrent} result={preview} />
+            {preview?.error && (
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => setPreviewAttempt((value) => value + 1)}
+              >
+                Retry preview
+              </button>
+            )}
+            {(state.kind === 'loading' || currentReview.kind === 'loading') && (
               <p role="status">Checking that the saved review is current…</p>
             )}
-            {currentReview.kind !== 'loading' && !reviewIsCurrent && (
+            {(state.kind === 'error' ||
+              (ready &&
+                currentReview.kind !== 'loading' &&
+                !reviewIsCurrent)) && (
               <p role="alert">
                 Invoice details changed or could not be verified. Close this
                 window and open a fresh review.
               </p>
+            )}
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={reviewIsCurrent && accepted}
+                disabled={locked || !preview?.url}
+                onChange={(event) => setAccepted(event.target.checked)}
+              />
+              I’ve reviewed this invoice and approve issuing it.
+            </label>
+            <button
+              className="button"
+              type="button"
+              onClick={issue}
+              disabled={
+                locked || !reviewIsCurrent || !preview?.url || !accepted
+              }
+            >
+              Issue invoice
+            </button>
+            {request.pending && <p role="status">Issuing invoice…</p>}
+            {request.error && (
+              <p role="alert" className="text-destructive">
+                {request.error}
+              </p>
+            )}
+            {request.retry && (
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={request.retry}
+              >
+                Retry same request
+              </button>
             )}
           </div>
           <InvoiceSummary

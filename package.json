@@ -32,6 +32,7 @@
     "@radix-ui/react-tooltip": "1.4.2",
     "decimal.js": "10.6.0",
     "dexie": "4.4.7",
+    "jspdf": "4.2.1",
     "lucide-react": "1.88.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

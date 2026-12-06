@@ -314,7 +314,8 @@ export function invoiceOperations(
 
 export function connectInvoices(ops: Operations) {
   const { saveDraft, duplicateDraft } = draftOperations(ops);
-  const { cancelInvoice, voidInvoice } = documents(ops);
+  const { cancelInvoice, voidInvoice, reserveInvoice, finalise } =
+    documents(ops);
   const { listInvoices, invoiceDetail, invoiceToday, original, reviewInvoice } =
     invoiceOperations(ops);
   return {
@@ -327,5 +328,7 @@ export function connectInvoices(ops: Operations) {
     invoiceToday,
     original,
     reviewInvoice,
+    reserveInvoice,
+    finalise,
   };
 }

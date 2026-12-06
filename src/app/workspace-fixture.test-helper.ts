@@ -1,7 +1,20 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import type { LedgerPort } from '@/application/ledger';
+import { invoiceIssuance } from '@/application/invoice-issuance';
 import type { LocalWorkspace } from '@/app/providers/ledger-context';
 import { createLedger } from '@/infrastructure/ledger';
+
+async function pdfUnavailable(): Promise<never> {
+  throw new Error('PDF rendering is unavailable in this component fixture.');
+}
+
+function invoiceFixture(ledger: LedgerPort) {
+  return {
+    ...ledger,
+    issuance: invoiceIssuance(ledger, { render: pdfUnavailable }),
+    previewPdf: pdfUnavailable,
+  };
+}
 
 export function testWorkspace() {
   const indexedDB = new IDBFactory();
@@ -13,7 +26,7 @@ export function testWorkspace() {
   const listeners = new Set<() => void>();
   const workspace: LocalWorkspace = {
     ledger,
-    invoices: async () => ledger,
+    invoices: async () => invoiceFixture(ledger),
     observe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -37,7 +50,7 @@ export function emptyShellWorkspace(): LocalWorkspace {
   } as LedgerPort;
   return {
     ledger,
-    invoices: async () => ledger,
+    invoices: async () => invoiceFixture(ledger),
     observe: () => () => {},
     estimate: async () => ({ status: 'unsupported' }),
     persisted: async () => ({ status: 'unsupported' }),

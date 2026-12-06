@@ -13,7 +13,7 @@ Open **Settings**, enter a business name and verify the suggested IANA time zone
 - **Customers** and **Settings → Services** provide searchable lists, details, edits and archiving. Search matches the beginning of a normalized name. Archived profiles remain available in the Archived filter. Services preserve exact unit prices up to six decimal places.
 - **Settings → Local storage** shows the browser's estimates and lets you request persistence. The ledger is specific to the origin, browser profile and device. Private browsing, eviction, site-data clearing and device loss can remove records. Application-level encryption is unavailable. Keep an independent copy of live records during development. Backup and restore are scheduled for Implementation 13.
 
-**Invoices** now supports search and filters, ordinary draft creation and editing, an on-screen review, duplication and numbered history. Existing eligible originals can be downloaded. Cancellation and void keep the number in history. New issuance and PDF retries become available once Implementation 08 supplies the approved renderer. Payment, receipt, staged project and recurring management are later milestones. [Invoice management guide](docs/invoice-management.md)
+**Invoices** supports search, filters, ordinary draft creation and editing, duplication, and provisional PDF previews alongside the on-screen summary. Review and confirm a saved draft to issue it, then download the original PDF. A failed PDF commit can be retried against the same reserved number. Cancellation and void keep the number in history. Payment, receipt, staged project and recurring management are later milestones. [Invoice management guide](docs/invoice-management.md)
 
 ## Local development
 

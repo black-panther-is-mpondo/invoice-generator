@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { LedgerError } from '@/application/ledger';
-import type { InvoiceWorkspace } from '@/application/ledger';
+import type { InvoiceWorkspace } from '@/app/providers/ledger-context';
 import { workspaceCommand } from '@/application/workspace';
 import { App, createAppRouter } from './App';
 import { testWorkspace } from './workspace-fixture.test-helper';
@@ -210,9 +210,9 @@ it('requires a new saved review after another client changes the displayed custo
     });
     broadcast();
   });
-  expect(await dialog.findByRole('alert')).toHaveProperty(
-    'textContent',
-    expect.stringContaining('open a fresh review'),
+  expect(await dialog.findByText(/open a fresh review/)).toHaveProperty(
+    'role',
+    'alert',
   );
   expect(dialog.getByText('Fictional Reviewed Client')).toBeTruthy();
   expect(

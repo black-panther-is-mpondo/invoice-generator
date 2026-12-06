@@ -1,5 +1,13 @@
-import type { InvoiceRenderer } from '../../application/invoice-issuance';
-import type { InvoicePayload, PreparedPdf, ReceiptPayload } from '../../application/ledger';
+import { PdfLayoutError } from '../../application/invoice-issuance';
+import type {
+  InvoicePreview,
+  InvoiceRenderer,
+} from '../../application/invoice-issuance';
+import type {
+  InvoicePayload,
+  PreparedPdf,
+  ReceiptPayload,
+} from '../../application/ledger';
 import {
   type Drawing,
   type Face,
@@ -7,7 +15,6 @@ import {
   type TextStyle,
   planInvoice,
   planReceipt,
-  PdfLayoutError,
 } from './layout';
 
 /** Minimal jsPDF surface. The composition root supplies the installed constructor
@@ -26,16 +33,32 @@ export interface JsPdfDocument {
   setLineWidth(width: number): unknown;
   text(text: string, x: number, y: number): unknown;
   rect(x: number, y: number, w: number, h: number, style: 'F'): unknown;
-  roundedRect(x: number, y: number, w: number, h: number, rx: number, ry: number, style: 'F'): unknown;
+  roundedRect(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rx: number,
+    ry: number,
+    style: 'F',
+  ): unknown;
   line(x1: number, y1: number, x2: number, y2: number): unknown;
-  addImage(data: Uint8Array, format: 'PNG', x: number, y: number, w: number, h: number): unknown;
+  addImage(
+    data: Uint8Array,
+    format: 'PNG',
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): unknown;
   addPage(): unknown;
   output(type: 'blob'): Blob;
 }
 
 export type FontFiles = Readonly<Record<Face, Uint8Array>>;
 const faces = ['regular', 'semibold', 'bold', 'black'] as const;
-const family = (face: Face) => 'SourceSans3-' + face;
+const family = (face: Face, variant = 0) =>
+  'SourceSans3-' + face + (variant ? '-' + variant : '');
 
 function base64(bytes: Uint8Array) {
   let binary = '';
@@ -48,7 +71,8 @@ function register(doc: JsPdfDocument, fonts: FontFiles) {
   for (const face of faces) {
     const file = family(face) + '.ttf';
     const bytes = fonts[face];
-    if (!bytes.length) throw new PdfLayoutError('Missing Source Sans 3 font: ' + face);
+    if (!bytes.length)
+      throw new PdfLayoutError('Missing Source Sans 3 font: ' + face);
     doc.addFileToVFS(file, base64(bytes));
     doc.addFont(file, family(face), 'normal');
   }
@@ -63,74 +87,141 @@ function select(doc: JsPdfDocument, style: TextStyle) {
  * changes the contract. The initial supported shaping policy is Latin, Greek
  * and Cyrillic plus supported common punctuation/symbols, not complex scripts.
  */
-function checkedText(doc: JsPdfDocument, text: string) {
-  const normalized = text.normalize('NFC');
+function glyphLookup(doc: JsPdfDocument) {
   const font = doc.getFont() as {
     metadata?: { characterToGlyph?: (code: number) => number };
   };
   const metadata = font.metadata;
   if (typeof metadata?.characterToGlyph !== 'function')
     throw new PdfLayoutError('Embedded font glyph validation is unavailable.');
+  return metadata.characterToGlyph.bind(metadata);
+}
+
+function checkedText(text: string, glyph: ReturnType<typeof glyphLookup>) {
+  const normalized = text.normalize('NFC');
   for (const character of normalized) {
     const code = character.codePointAt(0)!;
     if (
       code > 0xffff ||
-      !/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Common}]$/u.test(character) ||
+      !/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Common}]$/u.test(
+        character,
+      ) ||
       /\p{C}|\p{M}/u.test(character) ||
-      !metadata.characterToGlyph(code)
+      !glyph(code)
     )
-      throw new PdfLayoutError('Unsupported document character U+' + code.toString(16).toUpperCase().padStart(4, '0') + '. Use supported text before issuing.');
+      throw new PdfLayoutError(
+        'Unsupported document character U+' +
+          code.toString(16).toUpperCase().padStart(4, '0') +
+          '. Use supported text before issuing.',
+      );
   }
   return normalized;
 }
 
-function runs(doc: JsPdfDocument, text: string, style: TextStyle) {
+function textWidth(doc: JsPdfDocument, text: string, style: TextStyle) {
   select(doc, style);
-  const value = checkedText(doc, text);
-  if (!style.wordSpace) return [{ value, width: doc.getTextWidth(value), draw: true }];
-  // Separate words and spaces so the extra 0.5 pt is applied only to spaces.
-  // Both measurement and drawing use these same runs.
-  return (value.match(/ +|[^ ]+/g) ?? []).map((part) => ({
-    value: part,
-    width: doc.getTextWidth(part) + (/^ +$/.test(part) ? part.length * style.wordSpace : 0),
-    draw: !/^ +$/.test(part),
-  }));
+  const value = checkedText(text, glyphLookup(doc));
+  return (
+    doc.getTextWidth(value) + (value.match(/ /g)?.length ?? 0) * style.wordSpace
+  );
+}
+
+function textPainter(doc: JsPdfDocument) {
+  const glyphs = new Map(
+    faces.map((face) => [face, new Map<number, string[]>()]),
+  );
+  const resources = new Set(faces.map((face) => family(face)));
+  return ({ text, x, y, style }: Extract<Drawing, { kind: 'text' }>) => {
+    select(doc, style);
+    doc.setTextColor(style.color);
+    const glyph = glyphLookup(doc);
+    const value = checkedText(text, glyph);
+    const used = glyphs.get(style.face)!;
+    let run = '';
+    let variant = 0;
+    function flush() {
+      if (!run) return;
+      const name = family(style.face, variant);
+      if (!resources.has(name)) {
+        doc.addFont(family(style.face) + '.ttf', name, 'normal');
+        resources.add(name);
+      }
+      doc.setFont(name, 'normal');
+      doc.text(run, x, y);
+      x += doc.getTextWidth(run);
+      run = '';
+    }
+    for (const character of value) {
+      // jsPDF can map a glyph to only one Unicode character per PDF font.
+      // Use another resource of the same face for conflicting cmap entries.
+      const id = glyph(character.charCodeAt(0));
+      const aliases = used.get(id) ?? [];
+      if (!used.has(id)) used.set(id, aliases);
+      if (!aliases.includes(character)) aliases.push(character);
+      const next = aliases.indexOf(character);
+      if (next !== variant) flush();
+      variant = next;
+      run += character;
+      if (character === ' ' && style.wordSpace) {
+        flush();
+        x += style.wordSpace;
+      }
+    }
+    flush();
+  };
 }
 
 async function raster(logo?: Blob) {
   if (!logo) return undefined;
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(logo.type) || logo.size > 4 * 1024 * 1024)
+  if (
+    !['image/png', 'image/jpeg', 'image/webp'].includes(logo.type) ||
+    logo.size > 4 * 1024 * 1024
+  )
     throw new PdfLayoutError('Unsupported or oversized business logo.');
   const image = await createImageBitmap(logo);
   try {
-    if (image.width > 4096 || image.height > 4096 || image.width * image.height > 8_000_000)
+    if (
+      image.width > 4096 ||
+      image.height > 4096 ||
+      image.width * image.height > 8_000_000
+    )
       throw new PdfLayoutError('Business logo dimensions exceed the limit.');
     const canvas = document.createElement('canvas');
     canvas.width = image.width;
     canvas.height = image.height;
     const context = canvas.getContext('2d');
-    if (!context) throw new PdfLayoutError('Logo raster conversion is unavailable.');
+    if (!context)
+      throw new PdfLayoutError('Logo raster conversion is unavailable.');
     context.drawImage(image, 0, 0);
     const png = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new PdfLayoutError('Logo conversion failed.')), 'image/png');
+      canvas.toBlob(
+        (blob) =>
+          blob
+            ? resolve(blob)
+            : reject(new PdfLayoutError('Logo conversion failed.')),
+        'image/png',
+      );
     });
-    return { width: image.width, height: image.height, bytes: new Uint8Array(await png.arrayBuffer()) };
+    return {
+      width: image.width,
+      height: image.height,
+      bytes: new Uint8Array(await png.arrayBuffer()),
+    };
   } finally {
     image.close();
   }
 }
 
-function draw(doc: JsPdfDocument, drawing: Drawing, logo: Awaited<ReturnType<typeof raster>>) {
+function draw(
+  doc: JsPdfDocument,
+  drawing: Drawing,
+  logo: Awaited<ReturnType<typeof raster>>,
+  drawText: ReturnType<typeof textPainter>,
+) {
   switch (drawing.kind) {
-    case 'text': {
-      doc.setTextColor(drawing.style.color);
-      let x = drawing.x;
-      for (const run of runs(doc, drawing.text, drawing.style)) {
-        if (run.draw) doc.text(run.value, x, drawing.y);
-        x += run.width;
-      }
+    case 'text':
+      drawText(drawing);
       break;
-    }
     case 'rule':
       doc.setDrawColor(drawing.color);
       doc.setLineWidth(drawing.width);
@@ -139,18 +230,33 @@ function draw(doc: JsPdfDocument, drawing: Drawing, logo: Awaited<ReturnType<typ
     case 'box':
       doc.setFillColor(drawing.color);
       if (drawing.radius)
-        doc.roundedRect(drawing.x, drawing.y, drawing.w, drawing.h, drawing.radius, drawing.radius, 'F');
+        doc.roundedRect(
+          drawing.x,
+          drawing.y,
+          drawing.w,
+          drawing.h,
+          drawing.radius,
+          drawing.radius,
+          'F',
+        );
       else doc.rect(drawing.x, drawing.y, drawing.w, drawing.h, 'F');
       break;
     case 'logo':
       if (!logo) throw new PdfLayoutError('Referenced logo is unavailable.');
-      doc.addImage(logo.bytes, 'PNG', drawing.x, drawing.y, drawing.w, drawing.h);
+      doc.addImage(
+        logo.bytes,
+        'PNG',
+        drawing.x,
+        drawing.y,
+        drawing.w,
+        drawing.h,
+      );
       break;
   }
 }
 
 export interface ProfessionalPdfRenderer extends InvoiceRenderer {
-  preview(content: InvoiceContent, logo?: Blob): Promise<PreparedPdf>;
+  preview(content: InvoicePreview, logo?: Blob): Promise<PreparedPdf>;
   renderReceipt(payload: ReceiptPayload, logo?: Blob): Promise<PreparedPdf>;
 }
 
@@ -173,23 +279,33 @@ export function createProfessionalPdfRenderer(
     preview: boolean,
   ): Promise<PreparedPdf> {
     if (Boolean(content.issuer.logoId) !== Boolean(logo))
-      throw new PdfLayoutError('The document logo does not match the frozen profile.');
+      throw new PdfLayoutError(
+        'The document logo does not match the frozen profile.',
+      );
     const doc = createDocument();
     register(doc, await fonts());
     const image = await raster(logo);
     const measure = (text: string, style: TextStyle) =>
-      runs(doc, text, style).reduce((width, run) => width + run.width, 0);
-    const pages = 'receiptDate' in content
-      ? planReceipt(content, measure, { preview, logo: image })
-      : planInvoice(content, measure, { preview, logo: image });
+      textWidth(doc, text, style);
+    const pages =
+      'receiptDate' in content
+        ? planReceipt(content, measure, { preview, logo: image })
+        : planInvoice(content, measure, { preview, logo: image });
+    const drawText = textPainter(doc);
     for (const [index, page] of pages.entries()) {
       if (index) doc.addPage();
-      for (const drawing of page) draw(doc, drawing, image);
+      for (const drawing of page) draw(doc, drawing, image, drawText);
     }
     const blob = doc.output('blob');
-    if (blob.type !== 'application/pdf' || blob.size > 32 * 1024 * 1024 || !blob.size)
-      throw new PdfLayoutError('PDF output is invalid or exceeds the 32 MiB limit.');
-    if (await blob.slice(0, 5).text() !== '%PDF-')
+    if (
+      blob.type !== 'application/pdf' ||
+      blob.size > 32 * 1024 * 1024 ||
+      !blob.size
+    )
+      throw new PdfLayoutError(
+        'PDF output is invalid or exceeds the 32 MiB limit.',
+      );
+    if ((await blob.slice(0, 5).text()) !== '%PDF-')
       throw new PdfLayoutError('The renderer did not return a PDF.');
     return { blob, payloadVersion: 1 };
   }
@@ -204,7 +320,11 @@ export function createProfessionalPdfRenderer(
       return compose(payload, logo, false);
     },
     preview(content, logo) {
-      return compose({ ...content, identifier: 'DRAFT - NOT ISSUED' }, logo, true);
+      return compose(
+        { ...content, identifier: 'DRAFT - NOT ISSUED' },
+        logo,
+        true,
+      );
     },
     renderReceipt(payload, logo) {
       version(payload);

@@ -1,13 +1,45 @@
 import { LedgerError } from './ledger';
 import type {
   Command,
+  FrozenPeriod,
   InvoiceDetail,
   InvoicePayload,
   InvoiceReview,
   LedgerPort,
   OriginalDocument,
   PreparedPdf,
+  ReviewedInvoiceTerms,
 } from './ledger';
+
+export type InvoicePreview = Omit<
+  InvoicePayload,
+  'version' | 'renderer' | 'identifier' | 'period'
+> & { period?: Pick<FrozenPeriod, 'start' | 'endExclusive'> };
+
+export function invoicePreview(review: ReviewedInvoiceTerms): InvoicePreview {
+  return {
+    ...review.content,
+    issueDate: review.issueDate,
+    dueDate: review.dueDate,
+    currency: review.currency,
+    subtotal: review.subtotal,
+    discount: review.discount,
+    total: review.total,
+    lines: review.lines,
+    termsLine: review.termsLine,
+    stage: review.stage,
+    period: review.period,
+    applied: review.applied,
+    stillDue: review.stillDue,
+  };
+}
+
+export class PdfLayoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PdfLayoutError';
+  }
+}
 
 export interface InvoiceRenderer {
   render(payload: InvoicePayload, logo?: Blob): Promise<PreparedPdf>;

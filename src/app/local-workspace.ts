@@ -1,6 +1,7 @@
 import { liveQuery } from 'dexie';
 
 import type { WorkspaceFactory } from './providers/ledger-context';
+import { invoiceIssuance } from '@/application/invoice-issuance';
 import {
   connectWorkspace,
   workspaceOperations,
@@ -14,12 +15,31 @@ import {
 export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
   const operations = workspaceOperations({ onReloadRequired });
   const ledger = connectWorkspace(operations);
+  const pdf = () => import('@/infrastructure/pdf/browser-renderer');
   return {
     ledger,
-    invoices: async () =>
-      (await import('@/infrastructure/ledger/invoices')).connectInvoices(
-        operations,
-      ),
+    invoices: async () => {
+      const { connectInvoices } =
+        await import('@/infrastructure/ledger/invoices');
+      const invoices = connectInvoices(operations);
+      return {
+        ...invoices,
+        issuance: invoiceIssuance(
+          { ...invoices, logoOriginal: ledger.logoOriginal },
+          {
+            async render(payload, logo) {
+              return (await pdf()).browserPdfRenderer.render(payload, logo);
+            },
+          },
+        ),
+        async previewPdf(scope, content) {
+          const logo = content.issuer.logoId
+            ? await ledger.logoOriginal(scope, content.issuer.logoId)
+            : undefined;
+          return (await pdf()).browserPdfRenderer.preview(content, logo?.blob);
+        },
+      };
+    },
     observe(listener) {
       const subscription = liveQuery(() => ledger.context()).subscribe({
         next: listener,

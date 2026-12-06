@@ -13,12 +13,14 @@ import type {
   InvoiceCursor,
   InvoiceListItem,
   InvoiceQuery,
-  InvoiceWorkspace,
   LedgerContext,
 } from '@/application/ledger';
 import { ledgerMessage } from '@/application/workspace';
 import { invoiceMoney } from '@/application/invoice-editor';
-import type { LocalWorkspace } from '@/app/providers/ledger-context';
+import type {
+  InvoiceWorkspace,
+  LocalWorkspace,
+} from '@/app/providers/ledger-context';
 import { useWorkspace } from '@/app/providers/ledger-context';
 import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
 import { useRead } from '@/features/workspace/useRead';

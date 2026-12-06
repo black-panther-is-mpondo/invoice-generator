@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const screenshots = 'output/implementation-07';
 const client = 'Fable Archive Co.';
@@ -142,9 +143,7 @@ test('creates, reviews, reopens, duplicates and filters invoice drafts at the pr
   ).toBeDisabled();
   await expect(review.getByText('14 calendar days (custom)')).toBeVisible();
   await expect(
-    review.getByText(
-      'PDF issuance and retry will be available when the PDF renderer is approved.',
-    ),
+    review.getByRole('link', { name: /Open draft PDF preview/ }),
   ).toBeVisible();
   await expect(
     review.getByText('Checking that the saved review is current…'),
@@ -190,6 +189,154 @@ test('creates, reviews, reopens, duplicates and filters invoice drafts at the pr
   expect([...origins]).toEqual([new URL(page.url()).origin]);
   expect(errors).toEqual([]);
 });
+
+for (const interrupted of [false, true]) {
+  test(`issues and downloads immutable PDF bytes (interrupted=${interrupted})`, async ({
+    page,
+  }, testInfo) => {
+    await setup(page);
+    if (interrupted) {
+      await page.goto('./#/settings');
+      await page.getByRole('link', { name: /Business profile/ }).click();
+      const logo = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 60;
+        canvas.height = 120;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = '#262626';
+        context.fillRect(0, 0, 60, 120);
+        return canvas.toDataURL().split(',')[1]!;
+      });
+      await page.getByLabel('Logo file').setInputFiles({
+        name: 'fictional.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(logo, 'base64'),
+      });
+      await page.getByRole('button', { name: 'Upload logo' }).click();
+      await expect(
+        page.getByRole('img', { name: 'Current business logo' }),
+      ).toBeVisible();
+      await page.goto('./#/invoices');
+    }
+    await newDraft(page);
+    const editor = page.locator('#invoice-editor');
+    await editor
+      .getByLabel('Description for line 1')
+      .fill('Édition — archive support');
+    await editor.getByLabel('Unit rate for line 1').fill('1250.125');
+    if (!interrupted) {
+      await page
+        .getByRole('button', { name: 'Generate draft PDF preview' })
+        .click();
+      const link = page.getByRole('link', { name: /Open draft PDF preview/ });
+      await expect(link).toBeVisible();
+      const oldUrl = (await link.getAttribute('href'))!;
+      await editor.getByLabel('Unit rate for line 1').fill('1250.126');
+      await expect(link).toHaveCount(0);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            async (url) =>
+              await fetch(url).then(
+                () => false,
+                () => true,
+              ),
+            oldUrl,
+          ),
+        )
+        .toBe(true);
+    }
+    await editor.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Draft saved.')).toBeVisible();
+
+    if (!interrupted) {
+      const fonts = '**/fonts/SourceSans3-Regular.ttf';
+      await page.route(fonts, (route) => route.abort());
+      await page.reload();
+      await page.getByRole('button', { name: 'Review saved draft' }).click();
+      const review = page.getByRole('dialog', { name: 'Review saved draft' });
+      await expect(
+        review.getByText(/Could not render the draft PDF/),
+      ).toBeVisible();
+      await expect(
+        review.getByRole('button', { name: 'Issue invoice' }),
+      ).toBeDisabled();
+      await page.unroute(fonts);
+      await review.getByRole('button', { name: 'Retry preview' }).click();
+    } else {
+      await page.getByRole('button', { name: 'Review saved draft' }).click();
+    }
+    const review = page.getByRole('dialog', { name: 'Review saved draft' });
+    const preview = review.getByRole('link', {
+      name: /Open draft PDF preview/,
+    });
+    await expect(preview).toBeVisible();
+    expect(
+      await page.evaluate(
+        async (url) => {
+          const response = await fetch(url);
+          return (await response.blob()).slice(0, 5).text();
+        },
+        (await preview.getAttribute('href'))!,
+      ),
+    ).toBe('%PDF-');
+    const issue = review.getByRole('button', {
+      name: 'Issue invoice',
+      exact: true,
+    });
+    await expect(issue).toBeDisabled();
+    await review
+      .getByRole('checkbox', { name: /reviewed this invoice/ })
+      .check();
+
+    if (interrupted) {
+      await page.evaluate(() => {
+        const add = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (
+          ...args: Parameters<typeof add>
+        ) {
+          if (this.name === 'document_blobs') {
+            IDBObjectStore.prototype.add = add;
+            this.transaction.abort();
+            throw new DOMException('Test: aborted PDF storage', 'AbortError');
+          }
+          return add.apply(this, args);
+        };
+      });
+    }
+    await issue.click();
+    const identifier = page.getByText(/^inv_\d+_001_fable_archive_co$/);
+    if (interrupted) {
+      await expect(
+        page.getByText('Pending PDF', { exact: true }),
+      ).toBeVisible();
+      await expect(identifier.first()).toBeVisible();
+      await page.reload();
+      await expect(
+        page.getByRole('button', { name: 'Void reservation' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Retry PDF' }).click();
+    }
+    await expect(page.getByText('Invoice issued.')).toBeVisible();
+    await expect(identifier.first()).toBeVisible();
+
+    async function original(name: string) {
+      const downloadEvent = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download original PDF' }).click();
+      const download = await downloadEvent;
+      expect(download.suggestedFilename()).toMatch(
+        /^inv_\d+_001_fable_archive_co\.pdf$/,
+      );
+      const path = testInfo.outputPath(name);
+      await download.saveAs(path);
+      return readFile(path);
+    }
+    const before = await original('issued.pdf');
+    expect(before.subarray(0, 5).toString()).toBe('%PDF-');
+    await page.reload();
+    expect(await original('reloaded.pdf')).toEqual(before);
+  });
+}
 
 test('protects editor navigation and keeps exact strings through currency, validation and mobile reflow', async ({
   page,
