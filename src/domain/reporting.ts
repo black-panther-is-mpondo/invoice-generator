@@ -25,13 +25,11 @@ export function settlementAtCutoff(received: string, reversal: string | undefine
 }
 
 export function balanceAtCutoff(obligation: Obligation, cutoff:string, settledAllocationId?:string, cancelledOn?:string) {
-  const state = obligation.state === 'cancelled' && cancelledOn !== undefined && cancelledOn > cutoff
-    ? obligation.kind === 'invoice' ? 'issued' : 'open'
-    : obligation.state;
+  const restored = obligation.state === 'cancelled' && cancelledOn !== undefined && cancelledOn > cutoff;
   if (obligation.kind === 'invoice') {
-    return currentObligationBalance({...obligation,state: state as typeof obligation.state,activeAllocationId:settledAllocationId},cutoff);
+    return currentObligationBalance({...obligation,state:restored?'issued':obligation.state,activeAllocationId:settledAllocationId},cutoff);
   }
-  return currentObligationBalance({...obligation,state: state as typeof obligation.state,activeAllocationId:settledAllocationId},cutoff);
+  return currentObligationBalance({...obligation,state:restored?'open':obligation.state,activeAllocationId:settledAllocationId},cutoff);
 }
 
 export type ReportMetric = 'invoiced' | 'netPayments' | 'outstanding' | 'overdue';

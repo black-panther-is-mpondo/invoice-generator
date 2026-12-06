@@ -6,6 +6,7 @@ import { connectLedger } from '@/infrastructure/ledger';
 import { connectPayments } from '@/infrastructure/ledger/payment-workspace';
 import { connectProjects } from '@/infrastructure/ledger/project-workspace';
 import { connectRecurring } from '@/infrastructure/ledger/recurring-workspace';
+import { connectReporting } from '@/infrastructure/ledger/reporting';
 import { workspaceOperations } from '@/infrastructure/ledger/workspace';
 import { receiptIssuance } from '@/application/payment-workspace';
 
@@ -42,6 +43,7 @@ export function testWorkspace() {
     },
     projects: async () => connectProjects(operations),
     recurring: async () => connectRecurring(operations),
+    reporting: async () => connectReporting(operations),
     observe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -69,6 +71,7 @@ export function emptyShellWorkspace(): LocalWorkspace {
     payments: pdfUnavailable,
     projects: pdfUnavailable,
     recurring: pdfUnavailable,
+    reporting: pdfUnavailable,
     observe: () => () => {},
     estimate: async () => ({ status: 'unsupported' }),
     persisted: async () => ({ status: 'unsupported' }),

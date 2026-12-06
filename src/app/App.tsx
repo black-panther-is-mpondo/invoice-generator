@@ -10,8 +10,7 @@ import { AppShell } from '@/app/layouts/AppShell';
 import { AppearanceProvider } from '@/app/providers/AppearanceProvider';
 import { LedgerProvider } from '@/app/providers/LedgerProvider';
 import type { WorkspaceFactory } from '@/app/providers/ledger-context';
-import { sections } from '@/app/sections';
-import { NotFoundPage, PlaceholderPage } from '@/features/SectionPages';
+import { NotFoundPage } from '@/features/SectionPages';
 
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPages').then((module) => ({
@@ -76,32 +75,13 @@ const RecurringPages = lazy(
   () => import('@/features/recurring/RecurringPages'),
 );
 
+const OverviewPage = lazy(() => import('@/features/reporting/OverviewPage'));
+
 export function createAppRouter() {
   return createHashRouter(
     createRoutesFromElements(
       <Route element={<AppShell />}>
-        {sections
-          .slice(0, 4)
-          .filter(
-            ({ path }) =>
-              path !== '/invoices' &&
-              path !== '/receipts' &&
-              path !== '/recurring',
-          )
-          .map((section) => (
-            <Route
-              key={section.path}
-              path={section.path}
-              element={
-                <PlaceholderPage
-                  title={section.label}
-                  description={
-                    'description' in section ? section.description : undefined
-                  }
-                />
-              }
-            />
-          ))}
+        <Route index element={<OverviewPage />} />
         <Route
           path="invoices"
           element={<InvoiceLayout />}
@@ -187,6 +167,7 @@ export function createAppRouter() {
           </Route>
         </Route>
         <Route path="customers" element={<DirectoryLayout kind="customer" />}>
+          <Route path=":customerId/billing" element={<OverviewPage />} />
           <Route index element={<DirectoryListPage />} />
           <Route path="new" element={<DirectoryRecordPage mode="new" />} />
           <Route path=":id" element={<DirectoryRecordPage mode="view" />} />

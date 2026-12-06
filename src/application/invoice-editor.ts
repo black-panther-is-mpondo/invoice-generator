@@ -24,7 +24,8 @@ export function exactNumber(value: string, locale: string) {
     formats.set(locale, format);
   }
   const [whole = '', fraction] = value.split('.');
-  const integer = format.integer.format(BigInt(whole));
+  const negativeFraction = whole === '-0' && Boolean(fraction?.match(/[1-9]/));
+  const integer = format.integer.format(negativeFraction ? -0 : BigInt(whole));
   return fraction
     ? integer +
         format.point +

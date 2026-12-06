@@ -101,7 +101,8 @@ export function connectReporting(ops:Operations):ReportingLedger {
               equal(reverse.currency,row.currency,'report reversal currency');
             }
             if(settlementAtCutoff(payment.effectiveDate,reversal?.effectiveDate,cutoff)){
-              if(atCutoff)failure('corrupt_record','overlapping historical settlement');
+              // Backdated replacement payments can overlap an earlier reversal date.
+              // Any unreversed whole allocation at cutoff settles this obligation.
               atCutoff=a.id;
             }
             if(settlementAtCutoff(payment.effectiveDate,reversal?.effectiveDate,today)){
@@ -284,7 +285,7 @@ export function connectReporting(ops:Operations):ReportingLedger {
         if(batch.length<64||dateOf(batch.at(-1)!.timestamp)<from)break;
         offset+=batch.length;
       }
-      if(filters.currencyCode&&!totals.result().some(group=>group.currency.code===filters.currencyCode))totals.include(getCurrency(filters.currencyCode));
+      if(!totals.result().length)totals.include(getCurrency(filters.currencyCode??settings.currencyCode));
       return {generation:settings.generation,ledgerRevision:settings.ledgerRevision,...dates,customerName:customer?.name,
         currencies:totals.result(),overdue:overdue.result(),upcoming:upcoming.result(),activity,projectedCurrentCount};
     }),
