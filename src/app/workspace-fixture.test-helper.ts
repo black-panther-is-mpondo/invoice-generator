@@ -4,6 +4,7 @@ import { invoiceIssuance } from '@/application/invoice-issuance';
 import type { LocalWorkspace } from '@/app/providers/ledger-context';
 import { connectLedger } from '@/infrastructure/ledger';
 import { connectPayments } from '@/infrastructure/ledger/payment-workspace';
+import { connectProjects } from '@/infrastructure/ledger/project-workspace';
 import { workspaceOperations } from '@/infrastructure/ledger/workspace';
 import { receiptIssuance } from '@/application/payment-workspace';
 
@@ -38,6 +39,7 @@ export function testWorkspace() {
         issuance: receiptIssuance(payments, { renderReceipt: pdfUnavailable }),
       };
     },
+    projects: async () => connectProjects(operations),
     observe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -63,6 +65,7 @@ export function emptyShellWorkspace(): LocalWorkspace {
     ledger,
     invoices: async () => invoiceFixture(ledger),
     payments: pdfUnavailable,
+    projects: pdfUnavailable,
     observe: () => () => {},
     estimate: async () => ({ status: 'unsupported' }),
     persisted: async () => ({ status: 'unsupported' }),

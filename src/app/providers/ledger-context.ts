@@ -16,6 +16,8 @@ import type {
   receiptIssuance,
 } from '@/application/payment-workspace';
 
+import type { ProjectLedger } from '@/application/project-workspace';
+
 export interface PaymentWorkspace extends PaymentLedger {
   issuance: ReturnType<typeof receiptIssuance>;
 }
@@ -31,6 +33,7 @@ export interface LocalWorkspace {
   ledger: WorkspaceLedger;
   invoices(): Promise<InvoiceWorkspace>;
   payments(): Promise<PaymentWorkspace>;
+  projects(): Promise<ProjectLedger>;
   observe(listener: () => void): () => void;
   estimate(): Promise<Capability<StorageEstimate>>;
   persisted(): Promise<Capability<boolean>>;

@@ -57,6 +57,10 @@ export const createWorkspace: WorkspaceFactory = (onReloadRequired) => {
         }),
       };
     },
+    projects: async () => {
+      const { connectProjects } = await import('@/infrastructure/ledger/project-workspace');
+      return connectProjects(operations);
+    },
     observe(listener) {
       const subscription = liveQuery(() => ledger.context()).subscribe({
         next: listener,
