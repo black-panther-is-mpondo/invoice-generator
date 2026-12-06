@@ -7,7 +7,13 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { tsconfigPaths: true },
   build: { license: { fileName: 'licenses/dependencies.md' } },
-  server: { host: '127.0.0.1', strictPort: true },
+  server: {
+    host: '127.0.0.1',
+    strictPort: true,
+    watch: {
+      ignored: ['**/coverage/**', '**/output/**', '**/playwright-report/**', '**/test-results/**'],
+    },
+  },
   preview: { host: '127.0.0.1', strictPort: true },
   test: {
     environment: 'node',
