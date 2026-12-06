@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type {
+  BootstrapResult,
   Command,
   LedgerContext,
   OperationResult,
+  Scope,
 } from '../../application/ledger';
 import {
   DEFAULT_CURRENCY_CODE,
@@ -11,7 +13,14 @@ import {
 import { civilDate, DEFAULT_PAYMENT_TERM_DAYS } from '../../domain/civil-date';
 import { decode, failure, LedgerDatabase, translate } from './database';
 import type { DatabaseOptions } from './database';
-import { businessProfile, id, instant, locale, revision } from './schema';
+import {
+  businessProfile,
+  id,
+  instant,
+  locale,
+  preferences,
+  revision,
+} from './schema';
 import type { Audit, Row, Store } from './schema';
 
 export interface LedgerOptions extends DatabaseOptions {
@@ -156,9 +165,28 @@ export class Operations {
     });
   }
 
-  async bootstrap(raw: unknown): Promise<LedgerContext> {
+  read<T>(
+    scope: Scope,
+    stores: readonly Store[],
+    query: (
+      businessId: string,
+      context: Awaited<ReturnType<Operations['scoped']>>,
+    ) => Promise<T>,
+  ) {
+    const { businessId } = decode(scopeSchema, scope, 'scope');
+    return this.db.run('r', ['businesses', 'settings', ...stores], async () =>
+      query(businessId, await this.scoped(businessId)),
+    );
+  }
+
+  async bootstrap(raw: unknown): Promise<BootstrapResult> {
     const input = decode(
-      z.strictObject({ profile: businessProfile, locale: locale.optional() }),
+      z.strictObject({
+        profile: businessProfile,
+        locale: locale.optional(),
+        appearance: preferences.shape.appearance.optional(),
+        operationId: id.optional(),
+      }),
       raw,
       'bootstrap',
     );
@@ -171,11 +199,26 @@ export class Operations {
       ['businesses', 'settings', 'audit_events'],
       async () => {
         const previous = await this.active();
-        if (previous)
+        if (previous) {
+          const replay =
+            input.operationId &&
+            (await this.db
+              .rows('audit_events')
+              .where('[businessId+operationId+phase]')
+              .equals([previous.id, input.operationId, 'bootstrap'])
+              .first());
+          if (
+            replay &&
+            this.db.owned('audit_events', replay, previous.id).requestDigest !==
+              requestDigest
+          )
+            failure('idempotency_mismatch');
           return {
             business: previous,
             settings: await this.settings(previous.id),
+            created: Boolean(replay),
           };
+        }
         if (await this.db.rows('businesses').limit(1).count())
           failure('corrupt_record', 'missing active business');
         const business: Row<'businesses'> = {
@@ -199,7 +242,7 @@ export class Operations {
           currencyCode: DEFAULT_CURRENCY_CODE,
           locale: input.locale ?? DEFAULT_DISPLAY_LOCALE,
           termDays: DEFAULT_PAYMENT_TERM_DAYS,
-          appearance: 'system',
+          appearance: input.appearance ?? 'system',
         };
         await this.db.add('businesses', business);
         await this.db.add('settings', settings);
@@ -210,13 +253,13 @@ export class Operations {
           phase: 'bootstrap',
           subjectKind: 'business',
           subjectId: business.id,
-          operationId: this.newId(),
+          operationId: input.operationId ?? this.newId(),
           timestamp,
           effectiveDate: businessDate(timestamp, business.timezone),
           requestDigest,
           result: { id: business.id },
         });
-        return { business, settings };
+        return { business, settings, created: true };
       },
     );
   }
@@ -291,7 +334,9 @@ export class Operations {
         // Record successful no-op outcomes without advancing the financial ledger or adding audit history.
         if (outcome.unchanged) return result;
         const current =
-          phase === 'settings' ? await this.settings(business.id) : settings;
+          phase === 'settings' || phase === 'appearance'
+            ? await this.settings(business.id)
+            : settings;
         await this.db.put('settings', {
           ...current,
           ledgerRevision: nextRevision(settings.ledgerRevision),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { LedgerPort } from '../../application/ledger';
 import { canonicalEditable } from '../../domain/money';
+import { normalizedName } from './directory';
 import { prepareLogo } from './assets';
 import {
   checkRevision,
@@ -80,6 +81,8 @@ export function profiles(
   | 'updateBusiness'
   | 'updateSettings'
   | 'replaceLogo'
+  | 'removeLogo'
+  | 'updateAppearance'
   | 'saveCustomer'
   | 'saveService'
   | 'archiveCustomer'
@@ -155,6 +158,45 @@ export function profiles(
           return { subject: 'settings', result: { id } };
         },
       ),
+    updateAppearance: (input) =>
+      ops.write(
+        'appearance',
+        commandSchema.extend({
+          ...expected,
+          appearance: preferences.shape.appearance,
+        }),
+        input,
+        [],
+        async ({ expectedRevision, appearance }, cx) => {
+          checkRevision(cx.settings, expectedRevision);
+          const result = { id: cx.settings.id };
+          if (appearance === cx.settings.appearance)
+            return { subject: 'settings', result, unchanged: true };
+          await db.put('settings', {
+            ...edited(cx.settings, cx.timestamp),
+            appearance,
+          });
+          return { subject: 'settings', result };
+        },
+      ),
+    removeLogo: (input) =>
+      ops.write(
+        'removeLogo',
+        commandSchema.extend(expected),
+        input,
+        [],
+        async ({ expectedRevision }, cx) => {
+          checkRevision(cx.business, expectedRevision);
+          const result = { id: cx.business.id };
+          if (!cx.business.logoId)
+            return { subject: 'logo', result, unchanged: true };
+          await db.put('businesses', {
+            ...edited(cx.business, cx.timestamp),
+            logoId: undefined,
+          });
+          return { subject: 'logo', result };
+        },
+      ),
     replaceLogo: async (input) => {
       const { blob, ...command } = decode(logoRequest, input, 'logo');
       const { blob: original, ...prepared } = await prepareLogo(blob);
@@ -206,14 +248,11 @@ export function profiles(
         ['customers'],
         async (request, cx) => {
           const common = await editIdentity('customers', request.record, cx);
-          const searchName = request.value.name
-            .normalize('NFKC')
-            .trim()
-            .toLowerCase();
           await db.put('customers', {
             ...common,
             ...request.value,
-            searchName,
+            searchName: normalizedName(request.value.name),
+            visibility: 'active',
           });
           return { subject: 'customer', result: { id: common.id } };
         },
@@ -237,6 +276,8 @@ export function profiles(
           await db.put('services', {
             ...common,
             ...request.value,
+            searchName: normalizedName(request.value.name),
+            visibility: 'active',
             unitRate: canonicalEditable(request.value.unitRate),
           });
           return { subject: 'service', result: { id: common.id } };
@@ -286,12 +327,14 @@ export function profiles(
           await db.put('customers', {
             ...edited(current, archivedAt),
             archivedAt,
+            visibility: 'archived',
           });
         } else {
           const current = db.read('services', row);
           await db.put('services', {
             ...edited(current, archivedAt),
             archivedAt,
+            visibility: 'archived',
           });
         }
         return { subject, result: { id: row.id } };

@@ -269,6 +269,7 @@ test('persists explicit and System appearance and updates native colour scheme',
     'rgb(17, 17, 19)',
   );
 
+  await expect(appearance(page)).toBeEnabled();
   await appearance(page).focus();
   await page.keyboard.press('Home');
   await expect(appearance(page)).toHaveValue('light');

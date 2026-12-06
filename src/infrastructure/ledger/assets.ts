@@ -1,6 +1,30 @@
 import { z } from 'zod';
+import type { LedgerDatabase } from './database';
+import type { Row } from './schema';
 import { failure } from './database';
 import { sha256 } from './core';
+
+export async function binaryOf(db: LedgerDatabase, document: Row<'documents'>) {
+  if (document.artifact !== 'original')
+    failure('invalid_state', 'original unavailable');
+  const raw = await db.rows('document_blobs').get(document.id);
+  if (!raw) failure('corrupt_record', 'missing original bytes');
+  const { blob } = db.owned('document_blobs', raw, document.businessId);
+  if (blob.type !== document.mime || blob.size !== document.byteLength)
+    failure('corrupt_record', 'binary metadata');
+  return blob;
+}
+
+export async function verifyOriginal<
+  T extends { metadata: Row<'documents'>; blob: Blob },
+>(result: T) {
+  if (
+    (await sha256(await result.blob.arrayBuffer())) !== result.metadata.sha256
+  ) {
+    failure('corrupt_record', 'original digest');
+  }
+  return result;
+}
 
 export const pdfLimit = 32 * 1024 * 1024;
 const logoLimit = 4 * 1024 * 1024;
@@ -109,12 +133,35 @@ export async function prepareLogo(blob: Blob) {
     failure('validation', 'logo dimensions or signature');
   }
   const mime: LogoMime = type.data;
+  const original = new Blob([bytes], { type: mime });
+  if (typeof window !== 'undefined') await decodeRaster(original);
   return {
     mime,
-    blob: new Blob([bytes], { type: mime }),
+    blob: original,
     byteLength: bytes.byteLength,
     sha256: await sha256(bytes),
   };
+}
+
+async function decodeRaster(blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (
+      image.naturalWidth < 1 ||
+      image.naturalWidth > 4096 ||
+      image.naturalHeight < 1 ||
+      image.naturalHeight > 4096 ||
+      image.naturalWidth * image.naturalHeight > 8_000_000
+    )
+      failure('validation', 'decoded logo dimensions');
+  } catch {
+    failure('validation', 'unreadable logo image');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export async function preparePdf(blob: Blob, claimed?: string) {

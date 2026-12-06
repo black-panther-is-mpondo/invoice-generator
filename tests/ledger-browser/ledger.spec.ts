@@ -3,6 +3,27 @@ import type { Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import type {} from './harness/main';
 
+test('upgrades real v1 profile records to the production directory indexes without dropping records', async ({
+  page,
+}) => {
+  await open(page);
+  const old = await page.evaluate(() => window.ledgerFixture.seedDirectory());
+  const upgraded = await page.evaluate(() =>
+    window.ledgerFixture.upgradeDirectory(),
+  );
+  expect(upgraded.context?.settings.ledgerRevision).toBe(4);
+  expect(upgraded.customers.items).toMatchObject([
+    { id: old.customer.id, name: 'Ｆictional Browser Customer' },
+  ]);
+  expect(upgraded.activeServices.items).toEqual([]);
+  expect(upgraded.archivedServices.items).toMatchObject([
+    { id: old.service.id, currencyCode: 'JPY', unitRate: '4.123456' },
+  ]);
+  await expect(
+    page.evaluate(() => window.ledgerFixture.context()),
+  ).rejects.toThrow('reload_required');
+});
+
 async function open(page: Page) {
   await page.goto('/');
   await page.waitForFunction(() => Boolean(window.ledgerFixture));

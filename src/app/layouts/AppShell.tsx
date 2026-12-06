@@ -1,7 +1,8 @@
 import { FileText, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { matchPath, Outlet, useLocation } from 'react-router';
 
+import { useAppearance } from '@/app/providers/appearance-context';
 import { sections } from '@/app/sections';
 import { AppearanceSelect } from '@/components/layout/AppearanceSelect';
 import { NavigationDrawer } from '@/components/layout/NavigationDrawer';
@@ -19,7 +20,13 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null);
   const desktopToggleRef = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
-  const section = sections.find(({ path }) => matchPath(path, pathname));
+  const appearance = useAppearance();
+  const section = sections.find(
+    ({ path }) =>
+      matchPath(path, pathname) ||
+      (['/customers', '/settings'].includes(path) &&
+        pathname.startsWith(path + '/')),
+  );
   const title = section?.label ?? 'Page not found';
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
@@ -96,7 +103,30 @@ export function AppShell() {
           tabIndex={-1}
           className="scroll-mt-16"
         >
-          <Outlet />
+          {appearance.error && (
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 pt-4 sm:px-8">
+              <p role="alert" className="text-destructive">
+                {appearance.error}
+              </p>
+              {appearance.retry && (
+                <button
+                  className="button button-secondary"
+                  onClick={appearance.retry}
+                >
+                  Retry appearance save
+                </button>
+              )}
+            </div>
+          )}
+          <Suspense
+            fallback={
+              <p className="px-4 py-8 text-muted-foreground" role="status">
+                Loading page…
+              </p>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

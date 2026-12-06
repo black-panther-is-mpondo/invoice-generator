@@ -1,10 +1,10 @@
 import Dexie from 'dexie';
 import { z } from 'zod';
-import type { LedgerPort, Scope } from '../../application/ledger';
+import type { LedgerPort } from '../../application/ledger';
 import { aggregateMoney, negatePosted } from '../../domain/money';
 import { MAX_RECURRING_PERIODS } from '../../domain/recurring';
-import { Operations, scopeSchema } from './core';
-import type { LedgerOptions } from './core';
+import { scopeSchema } from './core';
+import type { LedgerOptions, Operations } from './core';
 import { decode, failure, storedDomain } from './database';
 import type { LedgerDatabase } from './database';
 import {
@@ -28,10 +28,9 @@ import {
   projectContext,
 } from './graph';
 import { allocationsFor, payments } from './payments';
-import { profiles } from './profiles';
 import { recurringOperations, scheduleOf } from './recurrence';
-import { date, id, numberedKind, positive, year } from './schema';
-import type { Store } from './schema';
+import { date, id, positive } from './schema';
+import { connectWorkspace, workspaceOperations } from './workspace';
 
 const owners = ['documents', 'invoices', 'receipts', 'payments'] as const;
 const pageLimit = positive.max(100);
@@ -45,30 +44,16 @@ const pageByDate = z.strictObject({
 });
 
 export function createLedger(options: LedgerOptions = {}): LedgerPort {
-  return connectLedger(new Operations(options));
+  return connectLedger(workspaceOperations(options));
 }
 
 /** Internal composition entry for isolated lifecycle and failure-injection tests. */
 export function connectLedger(ops: Operations): LedgerPort {
   const { db } = ops;
-  function read<T>(
-    scope: Scope,
-    stores: readonly Store[],
-    query: (
-      businessId: string,
-      context: Awaited<ReturnType<Operations['scoped']>>,
-    ) => Promise<T>,
-  ) {
-    const { businessId } = decode(scopeSchema, scope, 'scope');
-    return db.run('r', ['businesses', 'settings', ...stores], async () => {
-      return query(businessId, await ops.scoped(businessId));
-    });
-  }
+  const read = ops.read.bind(ops);
 
   const owned = <
     K extends
-      | 'customers'
-      | 'services'
       | 'invoices'
       | 'projects'
       | 'recurring_plans'
@@ -82,11 +67,7 @@ export function connectLedger(ops: Operations): LedgerPort {
   ) => db.getOwned(table, decode(id, rawId, table), businessId);
 
   return {
-    open: () => db.connect(),
-    close: () => db.close(),
-    bootstrap: (input) => ops.bootstrap(input),
-    context: () => ops.context(),
-    ...profiles(ops),
+    ...connectWorkspace(ops),
     ...draftOperations(ops),
     ...recurringOperations(ops),
     ...documents(ops),
@@ -97,14 +78,6 @@ export function connectLedger(ops: Operations): LedgerPort {
         const { review } = await prepareInvoiceReview(db, invoice, settings);
         return { id: invoice.id, expectedRevision: invoice.revision, review };
       }),
-    customer: async (scope, id) =>
-      read(scope, ['customers'], (businessId) =>
-        owned('customers', id, businessId),
-      ),
-    service: async (scope, id) =>
-      read(scope, ['services'], (businessId) =>
-        owned('services', id, businessId),
-      ),
     invoice: async (scope, id) =>
       read(
         scope,
@@ -268,17 +241,6 @@ export function connectLedger(ops: Operations): LedgerPort {
             return row;
           }),
         );
-      }),
-    sequence: async (scope, rawKind, rawYear) =>
-      read(scope, ['document_sequences'], async (businessId) => {
-        const kind = decode(numberedKind, rawKind, 'number kind');
-        const value = decode(year, rawYear, 'number year');
-        const raw = await db
-          .rows('document_sequences')
-          .where('[businessId+kind+year]')
-          .equals([businessId, kind, value])
-          .first();
-        return raw && db.owned('document_sequences', raw, businessId);
       }),
     audit: async (scope, rawId) =>
       read(scope, ['audit_events'], async (businessId) => {

@@ -7,7 +7,10 @@ import type {
 } from '../../../src/application/ledger';
 import { Operations } from '../../../src/infrastructure/ledger/core';
 import { LedgerDatabase } from '../../../src/infrastructure/ledger/database';
-import { connectLedger } from '../../../src/infrastructure/ledger';
+import {
+  connectLedger,
+  createLedger,
+} from '../../../src/infrastructure/ledger';
 
 const name = 'invoice-generator-browser-test';
 const options = { name, clock: () => new Date('2026-06-12T12:00:00.000Z') };
@@ -153,6 +156,46 @@ export const fixture = {
     }),
   releaseOldConnection: () =>
     window.dispatchEvent(new Event('fixture-close-old')),
+  seedDirectory: async () => {
+    const customer = await port.saveCustomer({
+      ...command(),
+      value: { name: 'Ｆictional Browser Customer' },
+    });
+    const service = await port.saveService({
+      ...command(),
+      value: {
+        name: 'Ｆictional Browser Service',
+        description: 'Fictional work',
+        unitRate: '4.123456',
+        currencyCode: 'JPY',
+      },
+    });
+    await port.archiveService({
+      ...command(),
+      id: service.id,
+      expectedRevision: 0,
+    });
+    return { customer, service };
+  },
+  upgradeDirectory: async () => {
+    const newer = createLedger(options);
+    try {
+      await newer.open();
+      return {
+        context: await newer.context(),
+        customers: await newer.listCustomers(scope, {
+          prefix: 'fictional browser',
+        }),
+        activeServices: await newer.listServices(scope),
+        archivedServices: await newer.listServices(scope, {
+          prefix: 'fictional browser',
+          visibility: 'archived',
+        }),
+      };
+    } finally {
+      newer.close();
+    }
+  },
   probeV1: async () => {
     const current = new LedgerDatabase(options);
     const ledger = connectLedger(new Operations(options, current));

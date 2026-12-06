@@ -104,6 +104,34 @@
 }
 
 @layer components {
+  .button {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent bg-primary px-3.5 py-1.5 text-center text-sm font-medium text-primary-foreground hover:bg-primary/85;
+  }
+  .button:disabled {
+    @apply cursor-default opacity-50;
+  }
+  .button-secondary {
+    @apply border-input bg-card text-card-foreground hover:bg-accent;
+  }
+  .control {
+    @apply block min-h-10 w-full min-w-0 max-w-full rounded-md border border-input bg-card px-3 py-1.5 text-base text-card-foreground;
+  }
+  .control[aria-invalid='true'] {
+    @apply border-destructive;
+  }
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium;
+  }
+  .field-hint {
+    @apply mb-2 text-sm leading-5 text-muted-foreground;
+  }
+  .sheet {
+    @apply min-w-0 rounded-lg border border-border bg-card p-4 text-card-foreground sm:p-6;
+  }
+  .text-link {
+    @apply rounded-sm underline underline-offset-4 hover:text-muted-foreground;
+  }
+
   .icon-button {
     @apply inline-grid size-10 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground;
   }

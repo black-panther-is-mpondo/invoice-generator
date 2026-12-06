@@ -192,7 +192,7 @@ describe('local ledger over fake IndexedDB', () => {
     };
     db = new LedgerDatabase(options);
     adapter = connectLedger(new Operations(options, db));
-    other = createLedger(options);
+    other = connectLedger(new Operations(options));
     await Promise.all([adapter.open(), other.open()]);
     identity = await adapter.bootstrap({
       profile: { name: 'Example Studio', timezone: 'Africa/Johannesburg' },
@@ -253,7 +253,7 @@ describe('local ledger over fake IndexedDB', () => {
     };
     const fresh = new LedgerDatabase(options);
     const one = connectLedger(new Operations(options, fresh));
-    const two = createLedger(options);
+    const two = connectLedger(new Operations(options));
     await Promise.all([one.open(), two.open()]);
     try {
       const abort = () => {
@@ -274,7 +274,9 @@ describe('local ledger over fake IndexedDB', () => {
         one.bootstrap(bootstrap),
         two.bootstrap({ ...bootstrap, locale: 'en-US' }),
       ]);
-      expect(a).toEqual(b);
+      expect(a.business).toEqual(b.business);
+      expect(a.settings).toEqual(b.settings);
+      expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
       expect(a.settings.ledgerRevision).toBe(1);
       expect(await fresh.rows('businesses').count()).toBe(1);
       expect(await fresh.rows('settings').count()).toBe(1);
@@ -786,7 +788,7 @@ describe('local ledger over fake IndexedDB', () => {
     expect((await adapter.sequence(scope(), 'invoice', 2027))?.next).toBe(2);
   });
 
-  it('keeps original bytes and frozen profiles across write failure, reload, logo replacement and cancellation', async () => {
+  it('keeps original bytes and frozen profiles across write failure, reload, logo replacement, removal and cancellation', async () => {
     const logo = await adapter.replaceLogo({
       ...command(),
       expectedRevision: 0,
@@ -837,7 +839,7 @@ describe('local ledger over fake IndexedDB', () => {
         blob: new Blob(['%PDF-different'], { type: 'application/pdf' }),
       }),
     ).rejects.toMatchObject({ code: 'idempotency_mismatch' });
-    await adapter.replaceLogo({
+    const replacement = await adapter.replaceLogo({
       ...command(),
       expectedRevision: 1,
       blob: raster(2),
@@ -856,6 +858,16 @@ describe('local ledger over fake IndexedDB', () => {
       expectedRevision: 2,
       value: { name: 'Changed', timezone: 'Africa/Johannesburg' },
     });
+    const remove = { ...command(), expectedRevision: 3 };
+    const removed = await adapter.removeLogo(remove);
+    expect(await other.removeLogo(remove)).toEqual(removed);
+    expect((await adapter.context())?.business.logoId).toBeUndefined();
+    expect((await adapter.original(scope(), replacement.id)).blob.size).toBe(
+      33,
+    );
+    const noOp = { ...command(), expectedRevision: 4 };
+    await adapter.removeLogo(noOp);
+    expect(await adapter.audit(scope(), noOp.operationId)).toHaveLength(0);
     await adapter.cancelInvoice({
       ...command(),
       id: reservation.id,
@@ -1423,6 +1435,98 @@ describe('local ledger over fake IndexedDB', () => {
       reason: 'Correction',
     });
     expect((await adapter.periods(scope(), id))[0]?.state).toBe('cancelled');
+  });
+
+  it('preserves issued invoice and receipt snapshots after customer, service and default edits and archives', async () => {
+    const rate = {
+      name: 'Example service',
+      description: 'Fictional line',
+      unitRate: '2.400001',
+      currencyCode: 'ZAR',
+    };
+    const service = await adapter.saveService({ ...command(), value: rate });
+    const invoice = await issued({
+      lines: [
+        {
+          serviceId: service.id,
+          description: rate.description,
+          unitRate: rate.unitRate,
+          quantity: '50',
+        },
+      ],
+    });
+    const paymentResult = await adapter.confirmPayment(payment(invoice.id));
+    const receipt = await adapter.reserveReceipt({
+      ...command(),
+      paymentId: paymentResult.id,
+    });
+    await finalise(receipt);
+    const beforeInvoice = (await adapter.invoice(scope(), invoice.id)).invoice
+      .payload;
+    const beforeReceipt = (await adapter.receipt(scope(), receipt.id)).payload;
+    const beforePayment = (await adapter.payment(scope(), paymentResult.id))
+      .payment.receiptInputs;
+    expect(beforeInvoice).toMatchObject({
+      currency: { code: 'ZAR' },
+      total: '120.00',
+    });
+    const record = { id: customerId, expectedRevision: 0 };
+    await adapter.saveCustomer({
+      ...command(),
+      record,
+      value: { name: 'Renamed Example' },
+    });
+    await expect(
+      adapter.saveCustomer({
+        ...command(),
+        record,
+        value: { name: 'Stale Example' },
+      }),
+    ).rejects.toMatchObject({ code: 'stale_revision' });
+    await adapter.saveService({
+      ...command(),
+      record: { id: service.id, expectedRevision: 0 },
+      value: { ...rate, unitRate: '0', currencyCode: 'JPY' },
+    });
+    await expect(
+      adapter.archiveService({
+        ...command(),
+        id: service.id,
+        expectedRevision: 0,
+      }),
+    ).rejects.toMatchObject({ code: 'stale_revision' });
+    await adapter.archiveService({
+      ...command(),
+      id: service.id,
+      expectedRevision: 1,
+    });
+    await adapter.archiveCustomer({
+      ...command(),
+      id: customerId,
+      expectedRevision: 1,
+    });
+    await adapter.updateSettings({
+      ...command(),
+      expectedRevision: 0,
+      value: {
+        currencyCode: 'JPY',
+        termDays: 15,
+        locale: 'ja-JP',
+        appearance: 'system',
+      },
+    });
+    expect(
+      (await adapter.invoice(scope(), invoice.id)).invoice.payload,
+    ).toEqual(beforeInvoice);
+    expect((await adapter.receipt(scope(), receipt.id)).payload).toEqual(
+      beforeReceipt,
+    );
+    expect(
+      (await adapter.payment(scope(), paymentResult.id)).payment.receiptInputs,
+    ).toEqual(beforePayment);
+    expect((await adapter.invoice(scope(), invoice.id)).lines[0]).toMatchObject(
+      { serviceId: service.id, unitRate: rate.unitRate },
+    );
   });
 
   it('keeps an early obligation collectible after plan cancellation and rejects new starts', async () => {
@@ -2053,7 +2157,7 @@ describe('local ledger over fake IndexedDB', () => {
     await expect(adapter.context()).rejects.toMatchObject({
       code: 'reload_required',
     });
-    const current = createLedger(options);
+    const current = connectLedger(new Operations(options));
     await current.open();
     expect((await current.context())?.business.id).toBe(identity.business.id);
     current.close();

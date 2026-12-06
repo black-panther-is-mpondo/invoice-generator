@@ -6,7 +6,6 @@ import {
   FIRST_SEQUENCE,
   nextSequence,
   sequenceAtFloor,
-  validateSequence,
 } from '../../domain/document-identity';
 import {
   assertInvoiceTransition,
@@ -15,7 +14,7 @@ import {
 import { aggregateMoney } from '../../domain/money';
 import { assertPeriodCancellation } from '../../domain/settlement';
 import { stageInvoiceReservation } from '../../domain/staged-project';
-import { preparePdf } from './assets';
+import { binaryOf, preparePdf, verifyOriginal } from './assets';
 import {
   canonicalJson,
   checkRevision,
@@ -23,7 +22,6 @@ import {
   created,
   edited,
   expected,
-  sha256,
   target,
 } from './core';
 import type { Mutation, Operations } from './core';
@@ -43,17 +41,9 @@ import {
 import { invoiceReviewStores, prepareInvoiceReview } from './invoice-review';
 import { parties } from './profiles';
 import { insertPeriod, periodDetails } from './recurrence';
-import {
-  date,
-  hash,
-  id,
-  invoiceReview,
-  numberedKind,
-  positive,
-  text,
-  year,
-} from './schema';
+import { date, hash, id, invoiceReview, positive, text } from './schema';
 import type { Row } from './schema';
+import { readSequence } from './sequences';
 
 export const invoiceStores = [
   ...invoiceReviewStores,
@@ -142,7 +132,6 @@ export function documents(
   ops: Operations,
 ): Pick<
   LedgerPort,
-  | 'setSequenceFloor'
   | 'reserveInvoice'
   | 'reserveReceipt'
   | 'finalise'
@@ -152,44 +141,6 @@ export function documents(
 > {
   const { db } = ops;
   return {
-    setSequenceFloor: (input) =>
-      ops.write(
-        'floor',
-        commandSchema.extend({ kind: numberedKind, year, floor: positive }),
-        input,
-        ['document_sequences'],
-        async (request, cx) => {
-          const previous = await sequence(request.kind, request.year, cx);
-          if (previous && request.floor < previous.floor)
-            failure('invalid_state', 'sequence floor can only increase');
-          if (previous?.floor === request.floor)
-            return {
-              subject: 'sequence',
-              result: { id: previous.id },
-              unchanged: true,
-            };
-          if (previous?.exhausted) failure('sequence_exhausted');
-          const now = cx.timestamp;
-          const identity = previous
-            ? edited(previous, now)
-            : { ...created(cx), kind: request.kind, year: request.year };
-          const { id, v, businessId, kind, year, revision, updatedAt } =
-            identity;
-          await db.put('document_sequences', {
-            id,
-            v,
-            businessId,
-            kind,
-            year,
-            revision,
-            updatedAt,
-            floor: validateSequence(request.floor),
-            next: sequenceAtFloor(previous?.next, request.floor),
-            exhausted: false,
-          });
-          return { subject: 'sequence', result: { id } };
-        },
-      ),
     reserveInvoice: (input) =>
       ops.write(
         'reserveInvoice',
@@ -578,26 +529,13 @@ export function documents(
       ),
   };
 
-  async function sequence(
-    kind: 'invoice' | 'receipt',
-    year: number,
-    cx: Mutation,
-  ) {
-    const raw = await db
-      .rows('document_sequences')
-      .where('[businessId+kind+year]')
-      .equals([cx.business.id, kind, year])
-      .first();
-    return raw && db.owned('document_sequences', raw, cx.business.id);
-  }
-
   async function claim(
     kind: 'invoice' | 'receipt',
     documentDate: string,
     cx: Mutation,
   ) {
     const year = Number(documentNamespace(kind, documentDate).year);
-    const previous = await sequence(kind, year, cx);
+    const previous = await readSequence(db, cx.business.id, kind, year);
     if (previous?.exhausted) failure('sequence_exhausted');
     const floor = previous?.floor ?? FIRST_SEQUENCE;
     const number = sequenceAtFloor(previous?.next, floor);
@@ -784,17 +722,6 @@ export async function checkDocumentOwner(
   }
 }
 
-async function binaryOf(db: LedgerDatabase, document: Row<'documents'>) {
-  if (document.artifact !== 'original')
-    failure('invalid_state', 'original unavailable');
-  const raw = await db.rows('document_blobs').get(document.id);
-  if (!raw) failure('corrupt_record', 'missing original bytes');
-  const { blob } = db.owned('document_blobs', raw, document.businessId);
-  if (blob.type !== document.mime || blob.size !== document.byteLength)
-    failure('corrupt_record', 'binary metadata');
-  return blob;
-}
-
 export async function readOriginal(
   ops: Operations,
   businessId: string,
@@ -822,12 +749,7 @@ export async function readOriginal(
       return { metadata, blob: await binaryOf(db, metadata) };
     },
   );
-  if (
-    (await sha256(await result.blob.arrayBuffer())) !== result.metadata.sha256
-  ) {
-    failure('corrupt_record', 'original digest');
-  }
-  return result;
+  return verifyOriginal(result);
 }
 
 export async function checkReceiptLinks(

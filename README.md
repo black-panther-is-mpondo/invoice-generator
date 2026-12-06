@@ -1,12 +1,19 @@
 # Invoice Generator
 
-Invoice Generator is a responsive web application in development for freelancers and small businesses. Version 1.0 will create professional invoices and receipts, track manually confirmed payments, and handle deposit, final-balance and recurring billing. Financial records will stay in IndexedDB in the user's browser. PDFs can be downloaded for manual sharing.
+Invoice Generator is a responsive web application in development for freelancers and small businesses. Version 1.0 will create professional invoices and receipts, track manually confirmed payments, and handle deposit, final-balance and recurring billing. Financial records stay in IndexedDB in the user's browser. PDFs can be downloaded for manual sharing.
 
 Implementation 03 provides the application shell and six sections in this order: Overview, Invoices, Receipts, Recurring, Customers and Settings. Overview opens at the root. The desktop sidebar can collapse to icons. At widths below 768 CSS px, the header menu opens a navigation drawer with the same sections.
 
-Choose Light, Dark or System in the header or in Settings. System follows the device appearance and is the default. The browser saves the appearance and desktop sidebar preferences for the current origin. The section pages provide the structure for future financial workflows.
+## Set up your local workspace
 
-Implementation 04 adds the financial domain engine for exact amounts, schedules, settlement and document rules. Implementation 05 adds the transactional IndexedDB ledger and original document storage. User-facing financial features start in later milestones. See the [financial domain guide](docs/financial-domain.md) and [local database guide](docs/local-database.md).
+Open **Settings**, enter a business name and verify the suggested IANA time zone, then choose **Create business**. Business setup starts with ZAR, en-ZA and two calendar days for payment terms. An existing business opens automatically. Choose Light, Dark or System in the header or Settings. System follows the device, and a configured business keeps its preference in the ledger.
+
+- **Business profile** holds contact and banking details and a PNG, JPEG or WebP logo.
+- **Document preferences** sets defaults for applicable new documents. **Numbering** shows invoice and receipt sequences by civil year and lets you raise their floors.
+- **Customers** and **Settings → Services** provide searchable lists, details, edits and archiving. Search matches the beginning of a normalized name. Archived profiles remain available in the Archived filter. Services preserve exact unit prices up to six decimal places.
+- **Settings → Local storage** shows the browser's estimates and lets you request persistence. The ledger is specific to the origin, browser profile and device. Private browsing, eviction, site-data clearing and device loss can remove records. Application-level encryption is unavailable. Keep an independent copy of live records during development. Backup and restore are scheduled for Implementation 13.
+
+Invoice, receipt, payment and recurring workflow screens are scheduled for later milestones. See the [financial domain guide](docs/financial-domain.md) and [local database guide](docs/local-database.md).
 
 ## Local development
 
@@ -17,7 +24,7 @@ npm ci
 npm run dev
 ```
 
-Open [the development app](http://127.0.0.1:5173/). The server binds to loopback and uses a fixed port.
+Open [Settings on the development server](http://127.0.0.1:5173/#/settings). Use a separate browser profile or an isolated context for fictional review data. The server binds to loopback and uses a fixed port.
 
 | Command | Purpose |
 | --- | --- |
@@ -40,7 +47,7 @@ Open [the development app](http://127.0.0.1:5173/). The server binds to loopback
 
 For production review, run `npm run build` and then `npm run preview`. Open [the production preview](http://127.0.0.1:4173/).
 
-Install Playwright's Chromium headless shell after installing dependencies. Repeat the installation when the pinned Playwright version changes. Browser tests start and stop their own preview at `http://127.0.0.1:4174/invoice-generator/`. [Playwright browser installation](https://playwright.dev/docs/browsers)
+Install Playwright's Chromium headless shell after installing dependencies. Repeat the installation when the pinned Playwright version changes. Browser tests start and stop their own preview at `http://127.0.0.1:4174/invoice-generator/`. The workspace tests save fictional screenshots under the ignored `output/implementation-06/` directory. [Playwright browser installation](https://playwright.dev/docs/browsers)
 
 ```sh
 npx playwright install chromium --only-shell
@@ -70,6 +77,7 @@ npm run test:e2e
 | [Implementation 03 specification](docs/implementations/03-design-system-and-application-shell.md) | Shell requirements and verification |
 | [Implementation 04 specification](docs/implementations/04-financial-domain-engine.md) | Financial domain requirements and verification |
 | [Implementation 05 specification](docs/implementations/05-local-database.md) | Local ledger requirements and acceptance |
+| [Implementation 06 specification](docs/implementations/06-business-settings-and-customers.md) | Workspace, settings, customers and services requirements |
 | [Architectural decisions](docs/decisions/README.md) | Durable architecture and document lifecycle decisions |
 
 ## Legacy reference and privacy

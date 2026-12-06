@@ -15,7 +15,7 @@ export function AppearanceSelect({
   showLabel?: boolean;
 }) {
   const id = useId();
-  const { appearance, setAppearance } = useAppearance();
+  const { appearance, setAppearance, disabled } = useAppearance();
   const Icon = appearanceIcons[appearance];
 
   return (
@@ -35,6 +35,7 @@ export function AppearanceSelect({
           id={id}
           className="h-10 w-32 cursor-pointer appearance-none rounded-md border border-input bg-card pr-7 pl-9 text-sm font-medium hover:bg-accent"
           value={appearance}
+          disabled={disabled}
           onChange={(event) =>
             setAppearance(parseAppearance(event.target.value))
           }

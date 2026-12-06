@@ -79,7 +79,10 @@ export interface Preferences {
   termsLine?: string;
   footer?: string;
 }
+export type AppearancePreference = Preferences['appearance'];
 export interface Bootstrap {
+  operationId?: string;
+  appearance?: AppearancePreference;
   profile: BusinessProfile;
   locale?: string;
 }
@@ -325,10 +328,58 @@ export interface Page {
   limit?: number;
 }
 
+export type CustomerView = Profile &
+  RecordView &
+  RevisionView & { archivedAt?: string };
+export type ServiceView = ServiceInput &
+  RecordView &
+  RevisionView & { archivedAt?: string };
+export interface DirectoryCursor {
+  nameKey: string;
+  id: string;
+}
+export interface DirectoryQuery {
+  prefix?: string;
+  visibility?: 'active' | 'archived';
+  after?: DirectoryCursor;
+  limit?: number;
+}
+export interface DirectoryPage<T> {
+  items: readonly T[];
+  next?: DirectoryCursor;
+}
+export interface BootstrapResult extends LedgerContext {
+  created: boolean;
+}
+
+export type WorkspaceLedger = Pick<
+  LedgerPort,
+  | 'open'
+  | 'close'
+  | 'bootstrap'
+  | 'context'
+  | 'updateBusiness'
+  | 'updateSettings'
+  | 'updateAppearance'
+  | 'replaceLogo'
+  | 'removeLogo'
+  | 'logoOriginal'
+  | 'saveCustomer'
+  | 'saveService'
+  | 'archiveCustomer'
+  | 'archiveService'
+  | 'listCustomers'
+  | 'listServices'
+  | 'customer'
+  | 'service'
+  | 'sequence'
+  | 'setSequenceFloor'
+>;
+
 export interface LedgerPort {
   open(): Promise<void>;
   close(): void;
-  bootstrap(input: Bootstrap): Promise<LedgerContext>;
+  bootstrap(input: Bootstrap): Promise<BootstrapResult>;
   context(): Promise<LedgerContext | undefined>;
   updateBusiness(
     input: Command & Revision & { value: BusinessProfile },
@@ -336,6 +387,18 @@ export interface LedgerPort {
   updateSettings(
     input: Command & Revision & { value: Preferences },
   ): Promise<OperationResult>;
+  updateAppearance(
+    input: Command & Revision & { appearance: AppearancePreference },
+  ): Promise<OperationResult>;
+  removeLogo(input: Command & Revision): Promise<OperationResult>;
+  listCustomers(
+    scope: Scope,
+    query?: DirectoryQuery,
+  ): Promise<DirectoryPage<CustomerView>>;
+  listServices(
+    scope: Scope,
+    query?: DirectoryQuery,
+  ): Promise<DirectoryPage<ServiceView>>;
   replaceLogo(
     input: Command & Revision & { blob: Blob; sourceName: string },
   ): Promise<OperationResult>;
@@ -363,7 +426,12 @@ export interface LedgerPort {
       Target & { today: string; effectiveFrom: string; amount: string },
   ): Promise<OperationResult>;
   setSequenceFloor(
-    input: Command & { kind: DocumentKind; year: number; floor: number },
+    input: Command & {
+      kind: DocumentKind;
+      year: number;
+      floor: number;
+      expectedRevision?: number;
+    },
   ): Promise<OperationResult>;
   reviewInvoice(scope: Scope, id: string): Promise<InvoiceReview>;
   reserveInvoice(input: Command & InvoiceReview): Promise<OperationResult>;
@@ -468,13 +536,19 @@ export interface LedgerPort {
   >;
   document(scope: Scope, id: string): Promise<DocumentView>;
   original(scope: Scope, id: string): Promise<OriginalDocument>;
+  logoOriginal(scope: Scope, id: string): Promise<OriginalDocument>;
   pending(scope: Scope, page?: Page): Promise<readonly DocumentView[]>;
   sequence(
     scope: Scope,
     kind: DocumentKind,
     year: number,
   ): Promise<
-    | (RecordView & { floor: number; next?: number; exhausted: boolean })
+    | (RecordView & {
+        floor: number;
+        next?: number;
+        exhausted: boolean;
+        revision: number;
+      })
     | undefined
   >;
   audit(

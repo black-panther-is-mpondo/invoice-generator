@@ -22,7 +22,7 @@ The shell uses a 56 px header and a 232 px desktop sidebar that collapses to 64 
 
 Page headings use 24 px on narrow layouts and 30 px on wider layouts. Section headings use 16 px, and body, labels and supporting text use 14 px. The shell uses 40 px controls and a 2 px keyboard outline. Input borders use a stronger semantic token than surface dividers. Apply Tailwind's `tabular-nums` to future amount columns and summaries.
 
-The header and Settings share a native appearance selector. A pre-render bootstrap applies the stored or system appearance before React mounts. The appearance provider responds to system changes in System mode. Appearance and desktop sidebar preferences use two interface-only local storage keys and remain usable in memory if storage is blocked.
+The header and Settings share a native appearance selector. An explicit choice before setup is a local interface preference and seeds the business at setup. Once a business exists, the saved ledger setting takes precedence. The appearance key in localStorage caches the saved preference for pre-render use, and the sidebar key remains interface-only. The first render can briefly use the system or cached theme while the ledger opens. System mode follows media-query changes without a database write. The selectors wait for storage to resolve, show the committed preference and serialize appearance writes. A blocked cache leaves the ledger setting usable.
 
 ## Navigation and screens
 
@@ -36,6 +36,14 @@ The header and Settings share a native appearance selector. A pre-render bootstr
 | Settings | Business profile and logo, banking, currencies and terms, sequences, document defaults, appearance, data storage, backup and restore. Manage the small reusable service catalogue here, with quick service selection in invoice editing. |
 
 Use a collapsible desktop side rail and a labelled drawer on mobile in the same order. Keep current section and selected filters legible. Use concise screen headings, contextual actions, empty states with one useful next action, and status messages that distinguish saving, confirmation and PDF availability. Keep transient errors close to the affected action and provide recoverable next steps.
+
+## Business workspace
+
+Settings has a compact landing page and hash-linkable screens for Business profile, Document preferences, Numbering, Services and Local storage. Banking is part of the business-profile save. Logo changes have their own action. Services are reachable within Settings. The header keeps the active primary section selected on nested routes. The four financial sections retain setup guidance while their workflows are under development.
+
+Customer and service tables move contact information or exact prices underneath the name on narrow screens. Detail links retain opaque IDs in the hash. List filters stay in memory while navigating within the corresponding directory. Each filter or ledger revision starts a new page sequence. Detail and edit views show archive state. Archive and floor increases use keyboard-accessible confirmation dialogs with initial focus on Cancel. Profile and preference forms keep dirty values when a newer version arrives. The user can choose to discard the draft and load the latest saved record.
+
+Dirty forms ask for confirmation through the browser's built-in unload prompt when supported. In-app hash navigation can leave a draft behind. The app neither persists those drafts outside IndexedDB nor promises to intercept hash or browser history navigation. The current logo preview uses revocable object URLs. No profile fields, search text or file names go into route parameters or analytics.
 
 ## Critical journeys
 

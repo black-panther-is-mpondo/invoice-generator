@@ -18,6 +18,9 @@ export function parseAppearance(value: unknown): Appearance {
 export const AppearanceContext = createContext<{
   appearance: Appearance;
   setAppearance: (appearance: Appearance) => void;
+  disabled: boolean;
+  error: string;
+  retry?: () => void;
 } | null>(null);
 
 export function useAppearance() {
