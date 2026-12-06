@@ -134,8 +134,13 @@ function Detail({
   const { invoice, today } = view;
   const { payload, draft, document } = invoice;
   const ordinary = invoice.origin === 'standard' || invoice.origin === 'ad_hoc';
+  const canCorrect = invoice.origin !== 'recurring';
   const stageOrigin = draft?.input.origin;
-  const projectId = payload?.stage?.projectId ?? (stageOrigin?.kind === 'deposit' || stageOrigin?.kind === 'final' ? stageOrigin.projectId : undefined);
+  const projectId =
+    payload?.stage?.projectId ??
+    (stageOrigin?.kind === 'deposit' || stageOrigin?.kind === 'final'
+      ? stageOrigin.projectId
+      : undefined);
   const confirmCurrent =
     confirmation?.invoice.revision === invoice.revision &&
     confirmation.invoice.generation === invoice.generation &&
@@ -323,16 +328,17 @@ function Detail({
             is committed.
           </p>
         )}
-        {invoice.origin !== 'recurring' &&
+        {canCorrect &&
           invoice.state === 'issued' &&
           invoice.settlement === 'paid' && (
             <p className="text-muted-foreground">
-              Reverse the recorded payment before cancelling this invoice.
-              Open the payments and receipts workspace to record a correction.
+              Reverse the recorded payment before cancelling this invoice. Open
+              the payments and receipts workspace to record a correction.
             </p>
           )}
-        {ordinary &&
+        {canCorrect &&
           invoice.state === 'issued' &&
+          invoice.settlement !== 'paid' &&
           today < invoice.issueDate && (
             <p className="text-muted-foreground">
               You can cancel this invoice on or after its issue date.
@@ -345,8 +351,22 @@ function Detail({
             </p>
           )}
         <div className="flex flex-wrap gap-2">
-          {projectId && <Link className="button button-secondary" to={`/invoices/projects/${projectId}`}>View project</Link>}
-          {draft && projectId && <Link className="button button-secondary" to={`/invoices/projects/${projectId}/stage/${invoice.origin}/${id}`}>Edit stage draft</Link>}
+          {projectId && (
+            <Link
+              className="button button-secondary"
+              to={`/invoices/projects/${projectId}`}
+            >
+              View project
+            </Link>
+          )}
+          {draft && projectId && (
+            <Link
+              className="button button-secondary"
+              to={`/invoices/projects/${projectId}/stage/${invoice.origin}/${id}`}
+            >
+              Edit stage draft
+            </Link>
+          )}
           {draft && ordinary && (
             <Link className="button" to={`/invoices/${id}/edit`}>
               Edit draft
@@ -408,7 +428,7 @@ function Detail({
               Retry PDF
             </button>
           )}
-          {invoice.origin !== 'recurring' &&
+          {canCorrect &&
             (invoice.state === 'pending_pdf' ||
               (invoice.state === 'issued' &&
                 invoice.settlement !== 'paid' &&

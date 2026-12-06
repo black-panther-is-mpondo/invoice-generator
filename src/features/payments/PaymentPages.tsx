@@ -57,14 +57,21 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
     <InvoicePage
       title={
         mode === 'list'
-          ? projectId ? 'Project payments and receipts' : 'Receipts'
+          ? projectId
+            ? 'Project payments and receipts'
+            : 'Receipts'
           : mode === 'new'
             ? 'Record payment'
             : 'Payment details'
       }
       back={
         mode === 'list'
-          ? projectId ? { label: 'Back to project', to: '/invoices/projects/' + projectId } : undefined
+          ? projectId
+            ? {
+                label: 'Back to project',
+                to: '/invoices/projects/' + projectId,
+              }
+            : undefined
           : { label: 'Back to receipts', to: '/receipts' }
       }
       action={
@@ -81,7 +88,11 @@ export default function PaymentPages({ mode }: { mode: Mode }) {
             <LoadPayments workspace={workspace} data={data}>
               {(props) =>
                 mode === 'list' ? (
-                  <PaymentList key={projectId ?? 'all'} {...props} projectId={projectId} />
+                  <PaymentList
+                    key={projectId ?? 'all'}
+                    {...props}
+                    projectId={projectId}
+                  />
                 ) : mode === 'new' ? (
                   <LoadForm
                     key={invoiceId ?? 'standalone'}
@@ -130,7 +141,11 @@ function LoadPayments({
   return children({ ledger: state.value, workspace, data });
 }
 
-function PaymentList({ ledger, data, projectId }: Props & {projectId?: string}) {
+function PaymentList({
+  ledger,
+  data,
+  projectId,
+}: Props & { projectId?: string }) {
   const [query, setQuery] = useState<PaymentQuery>({});
   const [pagination, setPagination] = useState<{
     revision: number;
@@ -151,7 +166,16 @@ function PaymentList({ ledger, data, projectId }: Props & {projectId?: string}) 
     void ledgerRevision;
     void attempt;
     return ledger.listPayments({ businessId }, { ...query, projectId, after });
-  }, [ledger, businessId, generation, ledgerRevision, attempt, query, after, projectId]);
+  }, [
+    ledger,
+    businessId,
+    generation,
+    ledgerRevision,
+    attempt,
+    query,
+    after,
+    projectId,
+  ]);
   const { state } = useRead(read);
   const cursors =
     pagination.revision === ledgerRevision ? pagination.cursors : [];
@@ -1113,7 +1137,13 @@ function PaymentRecord({ ledger, data, id }: Props & { id: string }) {
                 {allocation.stage.stage === 'deposit'
                   ? 'Project deposit'
                   : 'Project final balance'}{' '}
-                · <Link className="text-link" to={'/invoices/projects/' + allocation.stage.projectId}>{allocation.stage.description}</Link>
+                ·{' '}
+                <Link
+                  className="text-link"
+                  to={'/invoices/projects/' + allocation.stage.projectId}
+                >
+                  {allocation.stage.description}
+                </Link>
               </p>
             )}
             <p>{money(allocation.amount)}</p>

@@ -1,4 +1,16 @@
-import type { Command, CustomerView, DraftTerms, FrozenCurrency, LedgerPort, OperationResult, Page, ProjectInput, Revision, Scope, Target } from './ledger';
+import type {
+  Command,
+  CustomerView,
+  DraftTerms,
+  FrozenCurrency,
+  LedgerPort,
+  OperationResult,
+  Page,
+  ProjectInput,
+  Revision,
+  Scope,
+  Target,
+} from './ledger';
 import type { NumberedStageInvoice, Stage } from '../domain/staged-project';
 
 export interface ProjectTerms {
@@ -9,7 +21,10 @@ export interface ProjectTerms {
   final: string;
 }
 export type ProjectState = 'draft' | 'active' | 'cancelled';
-export interface ProjectCursor { state: ProjectState; id: string }
+export interface ProjectCursor {
+  state: ProjectState;
+  id: string;
+}
 export interface ProjectSummary {
   id: string;
   revision: number;
@@ -25,8 +40,8 @@ export interface ProjectDetail extends ProjectSummary {
   generation: string;
   today: string;
   customer: CustomerView;
-  deposit?: NumberedStageInvoice & {paymentId?: string};
-  final?: NumberedStageInvoice & {paymentId?: string};
+  deposit?: NumberedStageInvoice & { paymentId?: string };
+  final?: NumberedStageInvoice & { paymentId?: string };
   depositDraftId?: string;
   finalDraftId?: string;
   reason?: string;
@@ -50,11 +65,27 @@ export interface StageDraftRequest extends Command, Revision {
   notes?: string;
   record?: Target & Revision;
 }
-export interface ProjectLedger extends Pick<LedgerPort, 'createProject' | 'invoiceDetail'> {
-  listProjects(scope: Scope, query?: {prefix?: string; after?: ProjectCursor; limit?: number}): Promise<{items: readonly ProjectSummary[]; next?: ProjectCursor}>;
+export interface ProjectLedger extends Pick<
+  LedgerPort,
+  'createProject' | 'invoiceDetail'
+> {
+  listProjects(
+    scope: Scope,
+    query?: { prefix?: string; after?: ProjectCursor; limit?: number },
+  ): Promise<{ items: readonly ProjectSummary[]; next?: ProjectCursor }>;
   projectDetail(scope: Scope, id: string): Promise<ProjectDetail>;
-  stageHistory(scope: Scope, id: string, page?: Page): Promise<{items: readonly ProjectHistoryItem[]; next?: string}>;
-  editProject(input: Command & Revision & Target & {value: ProjectInput}): Promise<OperationResult>;
-  cancelProject(input: Command & Revision & Target & {reason: string; effectiveDate: string}): Promise<OperationResult>;
+  stageHistory(
+    scope: Scope,
+    id: string,
+    page?: Page,
+  ): Promise<{ items: readonly ProjectHistoryItem[]; next?: string }>;
+  editProject(
+    input: Command & Revision & Target & { value: ProjectInput },
+  ): Promise<OperationResult>;
+  cancelProject(
+    input: Command &
+      Revision &
+      Target & { reason: string; effectiveDate: string },
+  ): Promise<OperationResult>;
   saveStageDraft(input: StageDraftRequest): Promise<OperationResult>;
 }

@@ -35,10 +35,17 @@ export function ledgerMessage(error: unknown): string {
       case 'scope_mismatch':
         return 'This record is unavailable in the current business.';
       case 'invalid_state':
-        if (error.detail === 'deposit_required') return 'Issue and fully settle the deposit invoice before issuing the final balance.';
-        if (error.detail === 'stage_conflict' || error.detail === 'dependent final invoice') return 'Resolve the existing live stage invoice first. Reverse or cancel the final stage before changing the deposit settlement.';
-        if (error.detail === 'frozen project') return 'Project terms are frozen because a stage has been numbered.';
-        if (error.detail === 'cancelled project') return 'This project is cancelled and cannot issue another invoice.';
+        if (error.detail === 'deposit_required')
+          return 'Issue and fully settle the deposit invoice before issuing the final balance.';
+        if (
+          error.detail === 'stage_conflict' ||
+          error.detail === 'dependent final invoice'
+        )
+          return 'Resolve the existing live stage invoice first. Reverse or cancel the final stage before changing the deposit settlement.';
+        if (error.detail === 'frozen project')
+          return 'Project terms are frozen because a stage has been numbered.';
+        if (error.detail === 'cancelled project')
+          return 'This project is cancelled and cannot issue another invoice.';
         if (error.detail === 'archived customer')
           return 'This customer is archived. Choose an active customer to save or duplicate the draft.';
         if (error.detail === 'service availability or currency')

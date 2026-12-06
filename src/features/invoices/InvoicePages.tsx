@@ -186,7 +186,9 @@ export function InvoiceListPage() {
         status.kind === 'open' &&
         status.data && (
           <div className="flex flex-wrap gap-2">
-            <Link className="button button-secondary" to="/invoices/projects">Projects</Link>
+            <Link className="button button-secondary" to="/invoices/projects">
+              Projects
+            </Link>
             <Link className="button" to="/invoices/new">
               <Plus className="size-4" aria-hidden="true" />
               New invoice

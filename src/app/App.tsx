@@ -114,10 +114,22 @@ export function createAppRouter() {
           <Route path="new" element={<InvoiceEditorPage />} />
           <Route path="projects" element={<ProjectPages mode="list" />} />
           <Route path="projects/new" element={<ProjectPages mode="new" />} />
-          <Route path="projects/:projectId" element={<ProjectPages mode="detail" />} />
-          <Route path="projects/:projectId/edit" element={<ProjectPages mode="edit" />} />
-          <Route path="projects/:projectId/stage/:stage" element={<ProjectPages mode="stage" />} />
-          <Route path="projects/:projectId/stage/:stage/:draftId" element={<ProjectPages mode="stage" />} />
+          <Route
+            path="projects/:projectId"
+            element={<ProjectPages mode="detail" />}
+          />
+          <Route
+            path="projects/:projectId/edit"
+            element={<ProjectPages mode="edit" />}
+          />
+          <Route
+            path="projects/:projectId/stage/:stage"
+            element={<ProjectPages mode="stage" />}
+          />
+          <Route
+            path="projects/:projectId/stage/:stage/:draftId"
+            element={<ProjectPages mode="stage" />}
+          />
           <Route path=":id" element={<InvoiceDetailPage />} />
           <Route path=":id/edit" element={<InvoiceEditorPage />} />
         </Route>
@@ -126,7 +138,10 @@ export function createAppRouter() {
           <Route path="new" element={<PaymentPages mode="new" />} />
           <Route path="new/:invoiceId" element={<PaymentPages mode="new" />} />
           <Route path=":paymentId" element={<PaymentPages mode="detail" />} />
-          <Route path="project/:projectId" element={<PaymentPages mode="list" />} />
+          <Route
+            path="project/:projectId"
+            element={<PaymentPages mode="list" />}
+          />
         </Route>
         <Route path="settings">
           <Route index element={<SettingsPage />} />

@@ -136,7 +136,13 @@ export function connectPayments(ops: Operations): PaymentLedger {
             )
               continue;
             const content = checkReceiptInputs(row);
-            if (projectId && !content.allocations.some((allocation) => allocation.stage?.projectId === projectId)) continue;
+            if (
+              projectId &&
+              !content.allocations.some(
+                (allocation) => allocation.stage?.projectId === projectId,
+              )
+            )
+              continue;
             const linked = await findReceipt(db, row);
             if (
               search &&
