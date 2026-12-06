@@ -25,10 +25,9 @@ Each implementation starts from verified main on a dedicated numbered branch. De
 | Owner milestone | Outstanding decision |
 | --- | --- |
 | 02 | Select dependency versions, supported browser policy, provider-compatible navigation base, and the exact CI scope subject to authorisation. |
-| 04 | Confirm supported currency catalogue, metadata update procedure, display locale defaults and practical amount and line-count bounds. The monetary and calendar contracts define the proposed behaviour. |
 | 08 | Obtain approved private PDF references or redacted equivalents, settle issued footer and continuation treatment, and validate jsPDF/AutoTable, Source Sans 3 font packaging, glyph coverage and layout metrics. |
 | 13 | Review representative legacy file sets privately, confirm which formats can be mapped reliably and how to resolve ambiguous record links or absent originals. Decide whether encrypted backup is part of release, and set tested import size caps. Plain JSON with encoded assets is the baseline design. |
 | 14 | Confirm supported test hardware, final fixture size, browser coverage and benchmark configuration. |
 | 15 | Select a software licence only with explicit approval and choose commercial production hosting. Confirm any noncommercial demonstration falls within GitHub Pages terms. |
 
-Application foundation is the next implementation after this documentation branch is reviewed.
+Implementation 04 resolves currency metadata, locale, amount and line-count bounds, and the civil calendar in the [financial domain guide](financial-domain.md). Transactional enforcement belongs to Implementation 05.

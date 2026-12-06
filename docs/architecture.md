@@ -20,7 +20,7 @@ Define interfaces for operations such as saving a draft at an expected revision,
 | Vite, npm | Local development, reproducible installation from a committed lockfile and static build output. Select supported dependency versions during application foundation. |
 | Tailwind CSS, shadcn/ui, Lucide React, Inter | Shared design tokens, accessible components, consistent icons and app typography. Use accessible names for icon controls and keep fonts local. |
 | React Hook Form | Manage dynamic form inputs and field errors. Submit exact decimal strings and use domain calculations to render totals. |
-| Decimal.js, date-fns | Exact decimal operations with a bounded precision context and date arithmetic on civil dates. Keep decimal validation and billing calendar semantics in the domain. |
+| Decimal.js, UTC calendar operations | Exact decimal operations with a bounded precision context and date arithmetic on validated civil dates. Keep decimal validation and billing calendar semantics in the domain. See the [financial domain guide](financial-domain.md). |
 | IndexedDB through Dexie | Local transactional storage, compound indexes, upgrades and binary blobs. Own transaction lifetimes and translate persistence faults. |
 | jsPDF and AutoTable, Source Sans 3 | Candidate document composition and table pagination with embedded fonts. Remain behind a renderer boundary and pass the [PDF gate](pdf-specification.md) before selection. |
 | Vitest, Testing Library, Playwright | Domain and adapter checks, user-facing component behaviour, and browser workflows including cross-tab races. |

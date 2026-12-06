@@ -6,6 +6,8 @@ Implementation 03 provides the application shell and six sections in this order:
 
 Choose Light, Dark or System in the header or in Settings. System follows the device appearance and is the default. The browser saves the appearance and desktop sidebar preferences for the current origin. The section pages provide the structure for future financial workflows.
 
+Implementation 04 adds the financial domain engine for exact amounts, schedules, settlement and document rules. The next milestone connects these rules to local database transactions. See the [financial domain guide](docs/financial-domain.md).
+
 ## Local development
 
 Use Node.js 24 LTS (24.15.0 or later in the 24.x line) and npm 11.x. The package records the npm version used for this implementation. On Windows, use `npm.cmd` and `npx.cmd` if PowerShell blocks the corresponding script shims.
@@ -27,6 +29,8 @@ Open [the development app](http://127.0.0.1:5173/). The server binds to loopback
 | `npm run format` | Apply Prettier to application and tooling files. |
 | `npm run format:check` | Check formatting without writing files. |
 | `npm run test` | Run Vitest once. |
+| `npm run test:domain` | Run the Node-only financial domain suite. |
+| `npm run test:domain:coverage` | Measure coverage across the financial domain source. |
 | `npm run test:watch` | Run Vitest in watch mode. |
 | `npm run test:e2e` | Build and run the Chromium suite against an isolated production preview. |
 | `npm run check` | Check formatting, lint, run Vitest, check types and build. |
@@ -54,11 +58,13 @@ npm run test:e2e
 | [Legacy audit](docs/legacy-audit.md) | Evidence from the archived implementation and test suite |
 | [Database design](docs/database-design.md) | Records, relationships, storage, transactions and backups |
 | [Financial rules](docs/financial-rules.md) | Calculation, numbering, staged and recurring obligations, payments and document lifecycle |
+| [Financial domain guide](docs/financial-domain.md) | Domain APIs, currency provenance, amount bounds, civil dates and transaction handoff |
 | [Design system](docs/design-system.md) | Navigation, screens, interactions and accessibility |
 | [PDF specification](docs/pdf-specification.md) | Source Sans 3, A4 geometry, rendering and acceptance |
 | [Testing strategy](docs/testing-strategy.md) | Correctness, browser verification and performance targets |
 | [Implementation roadmap](docs/implementation-roadmap.md) | Milestones, acceptance gates and open decisions |
 | [Implementation 03 specification](docs/implementations/03-design-system-and-application-shell.md) | Shell requirements and verification |
+| [Implementation 04 specification](docs/implementations/04-financial-domain-engine.md) | Financial domain requirements and verification |
 | [Architectural decisions](docs/decisions/README.md) | Durable architecture and document lifecycle decisions |
 
 ## Legacy reference and privacy

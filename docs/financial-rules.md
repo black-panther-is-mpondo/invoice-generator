@@ -4,7 +4,7 @@ The domain is the single authority for amounts, dates and transitions. Forms, PD
 
 ## Amounts
 
-ZAR is the initial default currency for a new business. Users can change it in business settings. Use uppercase currency codes from a reviewed, bundled ISO 4217 list with defined minor units. Freeze the code and minor-unit exponent with obligations, payments and issued snapshots. The supported catalogue is a release decision. For example, JPY uses 0 decimals, ZAR uses 2 and KWD uses 3. Unsupported currencies fail validation. Store exact plain decimal strings without grouping, exponents, NaN or infinity. Use canonical currency scale for posted amounts and exact decimal comparisons. Reject silent truncation.
+ZAR is the initial default currency for a new business. Users can change it in business settings. Use uppercase currency codes from the reviewed, bundled ISO 4217 catalogue. Freeze the code and minor-unit exponent with obligations, payments and issued snapshots. For example, JPY uses 0 decimals, ZAR uses 2, KWD uses 3 and CLF uses 4. Unsupported currencies fail validation for new selections. Store exact plain decimal strings without grouping, exponents, NaN or infinity. Use canonical currency scale for posted amounts and exact decimal comparisons. Reject silent truncation. The configurable display locale defaults to `en-ZA`. See the [financial domain guide](financial-domain.md) for the catalogue, provenance and update procedure.
 
 | Input or result | Rule |
 | --- | --- |
